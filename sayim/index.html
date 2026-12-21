@@ -120,7 +120,7 @@ body.scanning #top,body.scanning #nav{display:none}body.scanning #view{padding:0
 .qrow{display:none;grid-template-columns:1fr 3.6rem 3.2rem;gap:.45rem;align-items:center}.qrow .qlbl{grid-column:1/-1;font-size:.82rem;color:var(--m);margin-bottom:-.2rem}
 .qrow input{min-height:3.6rem;font-size:1.35rem;font-weight:800;border:2px solid var(--acc);text-align:center}.qrow button{min-height:3.6rem;padding:0;font-size:1.3rem}
 .scan.qmode .qrow{display:grid}.scan.qmode #acts{display:none}
-.acts{display:grid;grid-template-columns:1fr 1fr 1fr 3.4rem;gap:.45rem}
+.acts{display:grid;grid-template-columns:1fr 1fr 3.4rem;gap:.45rem}
 .acts button{min-height:3.6rem;font-size:1rem;padding:.4rem .3rem}
 .acts .more{background:#fff;box-shadow:var(--sh);font-size:1.4rem;padding:0}
 .btnw{background:#fff;box-shadow:var(--sh)}
@@ -204,13 +204,21 @@ body.scanning #toasts{bottom:.7rem}
 body.nologin #nav{display:none}
 .adm{font-size:.65rem;color:var(--info);font-weight:800}
 @media(max-width:400px){#top .uchip .adm{display:none}#top .brand span{display:none}}
+.scanrow{display:grid;grid-template-columns:1fr 5.4rem;gap:.45rem;align-items:stretch}
+.scanrow .bcf{min-width:0}
+.qbox{display:flex;flex-direction:column;justify-content:center;background:#fff;border:2px solid var(--s3);border-radius:16px;box-shadow:var(--sh);padding:.2rem .4rem;cursor:text}
+.qbox small{font-size:.68rem;font-weight:700;color:var(--m);text-align:center;line-height:1}
+.qbox input{border:0;outline:0;background:transparent;padding:0;min-height:0;text-align:center;font-size:1.45rem;font-weight:900;width:100%;font-variant-numeric:tabular-nums}
+.qbox input::placeholder{color:#c3c9d3}
+.qbox:focus-within{border-color:var(--info)}.qbox.on{border-color:var(--acc);background:var(--accd)}.qbox.on small{color:var(--acc)}
+.bcf .pq{display:none!important}
 /* küçük terminal ekranları: her şey ekrana sığsın */
 .last[data-act]{cursor:pointer}.last .ld u{color:var(--info)}
 @media (max-height:700px){
  .scan{gap:.4rem;padding:.4rem .5rem .5rem}
  .stop .back{min-width:2.6rem;min-height:2.6rem}.stop .warnb{min-height:2.6rem;padding:.3rem .9rem}
  .stop .zt{font-size:1.1rem}
- .bcf{min-height:3.3rem;border-radius:13px}.bcf input{font-size:1.15rem}
+ .bcf,.qbox{min-height:3.3rem;border-radius:13px}.scanrow{grid-template-columns:1fr 4.6rem}.qbox input{font-size:1.25rem}.bcf input{font-size:1.15rem}
  .bcf[class*="fl-"] input::placeholder{font-size:.95rem;letter-spacing:0}
  .last{min-height:0;padding:.55rem .6rem;border-radius:14px;border-width:2px}
  .last .lname{font-size:1rem}.last .lq{font-size:clamp(2.4rem,13vw,3.4rem);margin:.1rem 0}
@@ -497,7 +505,7 @@ function askQty({title,sub='',init='',onOk}){
 let kb='',kbT=0,kbTimes=[];
 function refocus(){if(sheetOpen())return;
   setTimeout(()=>{const si=$('#scanInput');if(si&&document.activeElement===si&&kb&&si._inject&&performance.now()-kbT<4000&&!si.value){si._inject(kb,kbTimes);kb='';kbTimes=[]}},0);
-  if($('.scan')?.classList.contains('qmode')){const q=$('#qtyIn');if(q&&document.activeElement!==q)q.focus();return}
+  if(document.activeElement&&document.activeElement.id==='qtyFix')return;   // adet yazılıyor: odağı çalma
   const i=$('#scanInput')||$('#testInput');if(i&&document.activeElement!==i){try{i.focus({preventScroll:true})}catch(e){}}}
 document.addEventListener('keydown',e=>{wake();const a=document.activeElement;
   if((e.key==='Enter'||e.key===' ')&&a&&a.tagName==='BUTTON')e.preventDefault();  // okuyucunun Enter'ı butona basmasın
@@ -674,11 +682,12 @@ let mode='plus',last=null,lastRaw='',lastT=0,pendQ=null,pendExpr='';
 const SCAN_HTML=`<section class="scan">
   <div class="stop"><button class="back" data-act="leaveZone" aria-label="Geri">‹</button><div class="zt"><span id="szName"></span><small id="szSub"></small></div><button class="warnb" data-act="finishZone">Bitir</button></div>
   <div class="sync" id="ssync"></div>
+  <div class="scanrow">
   <label class="bcf" id="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg><input id="scanInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Barkod okutun" aria-label="Barkod"><span class="gir">Gir ↵</span><button class="pq" data-act="clearPend" aria-label="Adedi iptal et"></button></label>
+  <label class="qbox" id="qbox"><small>Adet</small><input id="qtyFix" inputmode="numeric" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="1" aria-label="Adet"></label></div>
   <div class="minusbar">Sıradaki okutulan ürün DÜŞÜLECEK · <u data-act="toggleMode">vazgeç</u></div>
   <div class="last" id="lastCard"></div>
-  <div class="qrow" id="qrow"><div class="qlbl" id="qlbl"></div><input id="qtyIn" inputmode="tel" enterkeyhint="done" autocomplete="off" placeholder="Adet · örn. 12 veya 24*12"><button class="acc" data-act="qtyOk">✓</button><button class="btnw" data-act="qtyX" aria-label="Kapat">✕</button></div>
-  <div class="acts" id="acts"><button class="acc" data-act="qty">× Adet</button><button class="btnw" data-act="undo">↶ Geri al</button><button class="btnw" data-act="manual">⌨ Elle</button><button class="more" data-act="more" aria-label="Diğer">⋯</button></div>
+  <div class="acts" id="acts"><button class="btnw" data-act="undo">↶ Geri al</button><button class="btnw" data-act="manual">⌨ Elle</button><button class="more" data-act="more" aria-label="Diğer">⋯</button></div>
   <div class="lines"><div class="lh"><span id="lineHead"></span><span>dokun → düzelt</span></div><div id="lineList"></div></div>
 </section>`;
 function scanEnter(){const z=Zn(DB.ui.zone);if(!last||last.e.z!==z.id)last=lastOf(z.id);if(V.dataset.v!=='scan:'+z.id){V.dataset.v='scan:'+z.id;V.innerHTML=SCAN_HTML;
@@ -690,7 +699,7 @@ function updateScan(){
   const z=Zn(DB.ui.zone);if(!z||!$('#szName'))return;
   $('#szName').textContent=z.name+(/^[A-ZÇĞİÖŞÜ]\d*$/.test(z.name)?' bölgesi':'');$('#szSub').textContent=me().username+' · '+(cnt()?.name||'');
   $('.scan').classList.toggle('minus',mode==='minus');
-  const bf=$('#pill'),si=$('#scanInput');bf.classList.toggle('pend',!!pendQ);bf.querySelector('.pq').textContent=pendQ?(pendExpr?`${prettyExpr(pendExpr)} = ${nf(pendQ)}  ✕`:`×${nf(pendQ)}  ✕`):'';if(!flashOn||pendQ)si.placeholder=pendQ?'Şimdi ürünü okutun':'Barkod okutun';
+  const bf=$('#pill'),si=$('#scanInput'),qf=$('#qtyFix');if(qf&&document.activeElement!==qf)qf.value=pendQ?(pendExpr?prettyExpr(pendExpr).replace(/ /g,''):String(pendQ)):'';$('#qbox')?.classList.toggle('on',!!pendQ);bf.querySelector('.pq').textContent=pendQ?(pendExpr?`${prettyExpr(pendExpr)} = ${nf(pendQ)}  ✕`:`×${nf(pendQ)}  ✕`):'';if(!flashOn||pendQ)si.placeholder=pendQ?'Şimdi ürünü okutun':'Barkod okutun';
   const C=zoneCache(z.id),m=C.m;
   if(last&&last.e.void)last=lastOf(z.id);
   const lc=$('#lastCard');
@@ -712,13 +721,13 @@ function onScan(raw,preQty,preExpr){
   const {bc}=normalize(raw);if(!bc||bc.length<3){fb('err');fieldFlash('err','Okunamadı, tekrar okutun');return}
   const now=Date.now();if(DB.set.guard&&raw===lastRaw&&now-lastT<DB.set.guard&&!pendQ){lastT=now;fb('dup');fieldFlash('dup','Çift okuma, sayılmadı');return}
   lastRaw=raw;lastT=now;let q=1,k='s',ex={};
-  if(pendQ){q=pendQ;pendQ=null;if(pendExpr)ex.expr=pendExpr;pendExpr=''}
+  if(pendQ){q=pendQ;pendQ=null;if(pendExpr)ex.expr=pendExpr;pendExpr='';const qf=$('#qtyFix');if(qf)qf.value=''}
   if(mode==='minus'){mode='plus';const have=zoneCache(z.id).m[bc]||0;
     if(have<q){fb('err');updateScan();fieldFlash('err',have?`Bölgede ${have} adet var, düşülemez`:'Bu bölgede yok, düşülemez');return}q=-q;k='-'}
   last={e:addScan(Object.assign({z:z.id,bc,q,k},ex))};fb(q<0?'minus':known(bc)?'ok':'unk');updateScan();
   fieldFlash(q<0?'err':known(bc)?'ok':'unk',(q<0?'Düşüldü ':known(bc)?'':'Listede yok · ')+bc+(Math.abs(q)>1?`  ×${nf(Math.abs(q))}`:''));
   if(Math.abs(q)>=DB.set.big)toast(`${nf(Math.abs(q))} adet sayıldı${ex.expr?' ('+prettyExpr(ex.expr)+')':''}`,'warn',{label:'Geri al',fn:()=>ACT.undo()})}
-ACT.clearPend=()=>{pendQ=null;pendExpr='';updateScan();refocus()};
+ACT.clearPend=()=>{pendQ=null;pendExpr='';const qf=$('#qtyFix');if(qf)qf.value='';updateScan();refocus()};
 ACT.leaveZone=()=>{pendQ=null;pendExpr='';DB.ui.zone=null;save();render()};
 ACT.toggleMode=()=>{mode=mode==='minus'?'plus':'minus';if(mode==='minus')vib('minus');updateScan()};
 ACT.more=()=>{const z=Zn(DB.ui.zone);sheet({title:'Diğer işlemler',html:`
@@ -732,29 +741,28 @@ ACT.undo=()=>{const z=Zn(DB.ui.zone),arr=scansOf(z.count_id),uid=me().id;let e=n
   if(!e){fb('err');toast('Geri alınacak okuma yok','err');return}
   e.void=true;e.vu=me().username;e.vt=Date.now();e.vwhy='Geri al';touchScan(e);last=lastOf(z.id);fb('minus');updateScan();
   toast(`Geri alındı: ${pname(e.bc)||e.bc} (${sgn(-e.q)})`,'',{label:'Vazgeç',fn:()=>{e.void=false;delete e.vu;delete e.vt;delete e.vwhy;touchScan(e);last={e};updateScan()}})};
-/* satır içi adet kutusu: yazılan adet SIRADAKİ okutulacak ürüne uygulanır.
-   Son okutulanı düzeltmek için ürün kartına ya da satıra dokunulur. */
+/* Adet sütunu: içine yazılan sayı bir sonraki okutulan ürüne uygulanır, okutunca boşalır.
+   Adet kutusundayken okutulursa da (barkod bu kutuya gelir) adet + barkod ayrılıp kaydedilir. */
 let qTimes=[];
-function lastMine(){const e=last?.e;return(e&&!e.void&&e.z===DB.ui.zone&&e.uid===me().id&&['s','-'].includes(e.k))?e:null}
-function qtyOpen(){$('.scan').classList.add('qmode');$('#qlbl').innerHTML='<b>Sıradaki ürün kaç adet?</b> Yazıp ✓ deyin, sonra ürünü okutun';
-  const q=$('#qtyIn');q.value=pendQ?(pendExpr||String(pendQ)):'';qTimes=[];setTimeout(()=>{q.focus();q.select()},30)}
-function qtyClose(){$('.scan')?.classList.remove('qmode');setTimeout(refocus,30)}
-function qtyApply(){const q=$('#qtyIn'),raw=q.value.replace(/[\r\n]/g,'').trim(),tt=qTimes;clearTimeout(q._t);q.value='';qTimes=[];
-  if(!raw){pendQ=null;pendExpr='';qtyClose();updateScan();return}
-  const sp=splitQty(raw,tt);
-  if(sp.qty||(/^\d{6,}$/.test(raw)&&burstStart(tt)===0)){qtyClose();onScan(sp.code,sp.qty,sp.expr);return}   // adet kutusundayken ürün okutuldu
-  const n=evalQty(raw);if(!n){fb('err');toast('Adet anlaşılmadı','err');q.value=raw;q.focus();return}
-  const set=()=>{pendQ=n;pendExpr=hasOp(raw)?raw:'';qtyClose();fb('dup');updateScan();fieldFlash('dup',`Sıradaki ürün ×${nf(n)} sayılacak`)};
-  n>=DB.set.big?confirmBig(n,set):set()}
-ACT.qty=()=>qtyOpen();ACT.qtyOk=()=>qtyApply();ACT.qtyX=()=>{const q=$('#qtyIn');if(q)q.value='';qtyClose()};
 ACT.lastCard=()=>{if(last&&last.e)lineSheet(last.e.bc)};
-function bindQty(){const q=$('#qtyIn');if(!q||q.dataset.b)return;q.dataset.b=1;
-  q.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();e.stopPropagation();qtyApply()}else if(e.key==='Escape'){e.preventDefault();ACT.qtyX()}});
+function qtyFromBox(v){const t=v.trim();if(!t){pendQ=null;pendExpr='';return true}const n=evalQty(t);if(n){pendQ=n;pendExpr=hasOp(t)?t:'';return true}return false}
+function qtyCommit(byEnter){const q=$('#qtyFix');if(!q)return;const raw=q.value.replace(/[\r\n]/g,'').trim(),tt=qTimes;clearTimeout(q._t);
+  const sp=splitQty(raw,tt);
+  if(sp.qty||(/^\d{6,}$/.test(raw)&&burstStart(tt)===0&&raw.length>5)){       // kutuya ürün okutuldu
+    q.value='';qTimes=[];if(sp.qty){pendQ=null}const si=$('#scanInput');si&&si.focus({preventScroll:true});onScan(sp.code,sp.qty,sp.expr);return}
+  if(!qtyFromBox(raw)){fb('err');toast('Adet anlaşılmadı','err');return}
+  if(pendQ&&pendQ>=DB.set.big)toast(`Sıradaki ürün ${nf(pendQ)} adet sayılacak`,'warn');
+  updateScan();if(byEnter){const si=$('#scanInput');si&&si.focus({preventScroll:true})}}
+function bindQty(){const q=$('#qtyFix');if(!q||q.dataset.b)return;q.dataset.b=1;
+  q.addEventListener('focus',()=>{qTimes=q.value.split('').map(()=>0);try{q.select()}catch(e){}});
+  q.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();e.stopPropagation();qtyCommit(true)}
+    else if(e.key==='Escape'){e.preventDefault();q.value='';qtyFromBox('');updateScan()}});
   q.addEventListener('input',()=>{const n=q.value.length,now=performance.now();if(n<qTimes.length)qTimes.length=n;else while(qTimes.length<n)qTimes.push(now);
-    if(/[\r\n]/.test(q.value))return qtyApply();
+    if(/[\r\n]/.test(q.value))return qtyCommit(true);
     const bs=burstStart(qTimes);clearTimeout(q._t);
-    if(n-bs>=6&&qTimes[n-1]-qTimes[bs]<(n-bs)*BURST_MS)q._t=setTimeout(qtyApply,350)});   // Enter'sız okuyucu
-  q.addEventListener('blur',()=>setTimeout(()=>{if($('.scan')?.classList.contains('qmode')&&document.activeElement!==q&&!sheetOpen()&&!document.activeElement?.closest?.('.qrow'))qtyApply()},250))}
+    if(n-bs>=6&&qTimes[n-1]-qTimes[bs]<(n-bs)*BURST_MS){q._t=setTimeout(()=>qtyCommit(false),350);return}   // Enter'sız okuyucu
+    const v=q.value.trim();if(!v||evalQty(v)||/[*xX×+]$/.test(v)){qtyFromBox(/[*xX×+]$/.test(v)?v.slice(0,-1):v);$('#qbox').classList.toggle('on',!!pendQ)}});
+  q.addEventListener('blur',()=>{const v=q.value.trim();if(v&&!/^\d{6,}$/.test(v)&&!qtyFromBox(v)){q.value=''};setTimeout(()=>{const a=document.activeElement;if(document.body.contains(q)&&!sheetOpen()&&(!a||a===document.body||a.tagName==='BUTTON'))refocus()},60)})}
 function manualSheet(){
   const z=Zn(DB.ui.zone),plist=Object.entries(DB.products),added=[];
   const sh=sheet({title:'Elle ekle',html:`<p class="muted small" style="margin-top:0">Barkodun altındaki rakamları yazıp <b>Gir</b>'e basın. Pencere açık kalır.</p>
