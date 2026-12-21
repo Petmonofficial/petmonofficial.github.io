@@ -783,7 +783,7 @@ function onScan(raw,preQty,preExpr){
   if(mode==='minus'){mode='plus';const have=zoneCache(z.id).m[bc]||0;
     if(have<q){fb('err');updateScan();fieldFlash('err',have?`Bölgede ${have} adet var, düşülemez`:'Bu bölgede yok, düşülemez');return}q=-q;k='-'}
   last={e:addScan(Object.assign({z:z.id,bc,q,k},ex))};fb(q<0?'minus':known(bc)?'ok':'unk');updateScan();
-  fieldFlash(q<0?'err':known(bc)?'ok':'unk',(q<0?'Düşüldü ':known(bc)?'':'Listede yok · ')+bc+(Math.abs(q)>1?`  ×${nf(Math.abs(q))}`:''));
+  fieldFlash(q<0?'err':known(bc)?'ok':'unk',bc+(q<0?`  −${nf(Math.abs(q))}`:Math.abs(q)>1?`  ×${nf(Math.abs(q))}`:''));
   if(/^\d+$/.test(bc)&&[8,13].includes(bc.length)&&!gtinOk(bc)){fb('unk');toast(`Barkod eksik/yanlış okunmuş olabilir (${bc}). Kontrol edin.`,'warn',{label:'Geri al',fn:()=>ACT.undo()})}
   if(Math.abs(q)>=DB.set.big)toast(`${nf(Math.abs(q))} adet sayıldı${ex.expr?' ('+prettyExpr(ex.expr)+')':''}`,'warn',{label:'Geri al',fn:()=>ACT.undo()})}
 ACT.clearPend=()=>{setQ('');refocus()};
