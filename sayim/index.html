@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, interactive-widget=resizes-content">
 <meta name="theme-color" content="#f2f4f7">
 <title>PETMON Sayım</title>
 <meta name="claude:search" content="El terminali için bulut tabanlı, çevrimdışı çalışabilen barkodlu mağaza sayım programı.">
@@ -225,6 +225,14 @@ body.nologin #nav{display:none}
  .last.empty .bars{font-size:1.6rem}
  .acts button,.qrow button{min-height:3rem}.qrow input{min-height:3rem;font-size:1.2rem}
  .lines{min-height:4.5rem}.line{min-height:2.8rem;padding:.4rem .75rem}
+}
+/* sayı klavyesi açıkken: barkod alanı, son ürün ve Adet hep görünsün */
+@media (max-height:360px){
+ #ssync,.stop .zt small,.lines,.last .mono,.last .ld,.last.empty .bars,.last.empty .small{display:none}
+ .scan{min-height:0;gap:.3rem;padding:.3rem .45rem}
+ .last{flex-direction:row;align-items:center;gap:.5rem;text-align:left;padding:.3rem .6rem;min-height:0}
+ .last .lname{flex:1;font-size:.88rem;-webkit-line-clamp:2}.last .lq{font-size:1.9rem;margin:0}
+ .bcf{min-height:2.8rem}.acts button,.acts .qbox{min-height:2.7rem}
 }
 @media (max-height:520px){.last.empty .bars,.last.empty .small{display:none}.last .lname{-webkit-line-clamp:1}}
 </style>
@@ -507,7 +515,7 @@ let kb='',kbT=0,kbTimes=[];
 function refocus(){if(sheetOpen())return;
   setTimeout(()=>{const si=$('#scanInput');if(si&&document.activeElement===si&&kb&&si._inject&&performance.now()-kbT<4000&&!si.value){si._inject(kb,kbTimes);kb='';kbTimes=[]}},0);
   if(document.activeElement&&document.activeElement.id==='qtyFix')return;   // adet yazılıyor: odağı çalma
-  const i=$('#scanInput')||$('#testInput');if(i&&document.activeElement!==i){try{i.focus({preventScroll:true})}catch(e){}}}
+  const i=(inScan()&&DB.set.qfirst!==false&&$('#qtyFix'))||$('#scanInput')||$('#testInput');if(i&&document.activeElement!==i){try{i.focus({preventScroll:true})}catch(e){}}}
 document.addEventListener('keydown',e=>{wake();const a=document.activeElement;
   if((e.key==='Enter'||e.key===' ')&&a&&a.tagName==='BUTTON')e.preventDefault();  // okuyucunun Enter'ı butona basmasın
   if(sheetOpen())return;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))return;
@@ -711,7 +719,7 @@ const SCAN_HTML=`<section class="scan">
   <label class="bcf" id="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg><input id="scanInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Barkod okutun" aria-label="Barkod"><span class="gir">Gir ↵</span><button class="pq" data-act="clearPend" aria-label="Adedi iptal et"></button></label>
   <div class="minusbar">Sıradaki okutulan ürün DÜŞÜLECEK · <u data-act="toggleMode">vazgeç</u></div>
   <div class="last" id="lastCard"></div>
-  <div class="acts" id="acts"><label class="qbox" id="qbox"><small>Adet</small><input id="qtyFix" inputmode="numeric" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="1" aria-label="Adet"></label><button class="btnw" data-act="undo">↶ Geri al</button><button class="btnw" data-act="manual">⌨ Elle</button><button class="more" data-act="more" aria-label="Diğer">⋯</button></div>
+  <div class="acts" id="acts"><label class="qbox" id="qbox"><small>Adet</small><input id="qtyFix" inputmode="tel" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="1" aria-label="Adet"></label><button class="btnw" data-act="undo">↶ Geri al</button><button class="btnw" data-act="manual">⌨ Elle</button><button class="more" data-act="more" aria-label="Diğer">⋯</button></div>
   <div class="lines"><div class="lh"><span id="lineHead"></span><span>dokun → düzelt</span></div><div id="lineList"></div></div>
 </section>`;
 function scanEnter(){const z=Zn(DB.ui.zone);if(!last||last.e.z!==z.id)last=lastOf(z.id);if(V.dataset.v!=='scan:'+z.id){V.dataset.v='scan:'+z.id;V.innerHTML=SCAN_HTML;
@@ -775,17 +783,21 @@ let qTimes=[];
 ACT.lastCard=()=>{if(last&&last.e)lineSheet(last.e.bc)};
 function qtyFromBox(v){const t=v.trim();if(!t){pendQ=null;pendExpr='';return true}const n=evalQty(t);if(n){pendQ=n;pendExpr=hasOp(t)?t:'';return true}return false}
 function qtyCommit(byEnter){const q=$('#qtyFix');if(!q)return;const raw=q.value.replace(/[\r\n]/g,'').trim(),tt=qTimes;clearTimeout(q._t);
+  if(!raw){if(byEnter&&pendQ){pendQ=null;pendExpr='';updateScan()}return}
   const sp=splitQty(raw,tt,true);
-  if(sp.qty||(raw.length>=6&&burstStart(tt)===0)){       // kutuya ürün okutuldu
-    q.value='';qTimes=[];if(sp.qty){pendQ=null}const si=$('#scanInput');si&&si.focus({preventScroll:true});onScan(sp.code,sp.qty,sp.expr);return}
-  if(!qtyFromBox(raw)){fb('err');toast('Adet anlaşılmadı','err');return}
+  const isCode=sp.qty||(raw.length>=6&&burstStart(tt)===0)||(raw.length>=6&&!EXPR_RE.test(raw))||/[A-Za-z]/.test(raw);
+  if(isCode){q.value='';qTimes=[];qPrev='';if(sp.qty||!qRepl){pendQ=null;pendExpr=''}qRepl=false;onScan(sp.qty?sp.code:(sp.code||raw),sp.qty,sp.expr);setTimeout(()=>{if(inScan()&&!sheetOpen())q.focus({preventScroll:true})},0);return}
+  if(!qtyFromBox(raw)){fb('err');toast('Adet anlaşılmadı','err');q.value='';qTimes=[];qPrev='';return}
   if(pendQ&&pendQ>=DB.set.big)toast(`Sıradaki ürün ${nf(pendQ)} adet sayılacak`,'warn');
-  updateScan();if(byEnter){const si=$('#scanInput');si&&si.focus({preventScroll:true})}}
+  updateScan();if(byEnter)vib('dup')}
+let qPrev='',qRepl=false;   // qRepl: kutudaki adet, okuyucu metni değiştirince korunmak üzere alındı
 function bindQty(){const q=$('#qtyFix');if(!q||q.dataset.b)return;q.dataset.b=1;
-  q.addEventListener('focus',()=>{qTimes=q.value.split('').map(()=>0);try{q.select()}catch(e){}});
+  q.addEventListener('focus',()=>{qTimes=q.value.split('').map(()=>0);qPrev=q.value;try{const n=q.value.length;q.setSelectionRange(n,n)}catch(e){}});
   q.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();e.stopPropagation();qtyCommit(true)}
     else if(e.key==='Escape'){e.preventDefault();q.value='';qtyFromBox('');updateScan()}});
-  q.addEventListener('input',()=>{const n=q.value.length,now=performance.now();if(n<qTimes.length)qTimes.length=n;else while(qTimes.length<n)qTimes.push(now);
+  q.addEventListener('input',()=>{const now=performance.now(),v0=q.value;
+    if(qPrev&&!v0.startsWith(qPrev)&&!qPrev.startsWith(v0)){if(v0.replace(/[\r\n]/g,'').length>=6&&EXPR_RE.test(qPrev.trim())&&evalQty(qPrev.trim())){pendQ=evalQty(qPrev.trim());pendExpr=hasOp(qPrev)?qPrev.trim():'';qRepl=true}qTimes=[]}
+    qPrev=v0;const n=v0.length;if(n<qTimes.length)qTimes.length=n;else while(qTimes.length<n)qTimes.push(now);
     if(/[\r\n]/.test(q.value))return qtyCommit(true);
     const bs=burstStart(qTimes);clearTimeout(q._t);
     if(n-bs>=6&&qTimes[n-1]-qTimes[bs]<(n-bs)*BURST_MS){q._t=setTimeout(()=>qtyCommit(false),350);return}   // Enter'sız okuyucu
@@ -847,7 +859,7 @@ function renderKay(){
   V.innerHTML=`<div class="row"><div class="grow"><div class="h1" style="font-size:1.2rem">${esc(c.name)}</div><p class="lead small" style="margin-bottom:.6rem">${c.closed?'Kapalı':'Devam ediyor'} · son güncelleme ${tm(Date.now())}</p></div><button class="btnw" data-act="refreshRep" style="min-height:2.6rem">⟳ Yenile</button></div>
     ${n?`<div class="note warn">Bu terminalde ${nf(n)} okuma henüz buluta gitmedi; rapora dahil ama diğer terminaller henüz görmüyor.</div>`:''}
     <div class="kpis"><div><b>${nf(sum(T))}</b><span>adet</span></div><div><b>${keys.length}</b><span>ürün</span></div><div><b>${zs.filter(z=>z.done).length}/${zs.length}</b><span>bölge bitti</span></div></div>
-    <button class="acc wide" data-act="export" style="margin:0 0 .9rem;min-height:3.4rem">⬇ Excel'e kopyala</button>
+    <button class="acc wide" data-act="export" style="margin:0 0 .9rem;min-height:3.4rem">⬇ Excel</button>
     <div class="seg"><button class="${DB.ui.ktab==='urun'?'on':''}" data-act="ktab" data-k="urun">Ürünler</button><button class="${DB.ui.ktab==='bolge'?'on':''}" data-act="ktab" data-k="bolge">Bölgeler</button><button class="${DB.ui.ktab==='kisi'?'on':''}" data-act="ktab" data-k="kisi">Kişiler</button></div>
     <div id="kbody"></div>`;
   ({urun:kUrun,bolge:kBolge,kisi:kKisi}[DB.ui.ktab]||kUrun)(c,T,keys);
@@ -864,22 +876,78 @@ function kBolge(c){const arr=scansOf(c.id);
     return`<div class="li"><span class="dotc ${z.done?'done':z.holder?'me':''}"></span><span class="grow"><b>${esc(z.name)}</b><small>${esc(us.join(', ')||'—')}${z.done?' · bitti':z.holder?' · '+esc(z.holder)+' sayıyor':''}${z.note?' · '+esc(z.note):''}</small></span><span class="qty">${nf(sum(zoneAgg(z.id)))}</span></div>`}).join('')||'<div class="li muted">Bölge yok</div>'}</div>`}
 function kKisi(c){const by={};for(const e of scansOf(c.id)){if(e.void||!DB.zones[e.z])continue;const k=e.un||'?';by[k]=by[k]||{q:0,n:0};by[k].q+=e.q;if(e.k==='s'||e.k==='m')by[k].n++}
   $('#kbody').innerHTML=`<div class="list">${Object.entries(by).sort((a,b)=>b[1].q-a[1].q).map(([k,v])=>`<div class="li"><span class="avatar" style="width:2rem;height:2rem;font-size:.85rem">${ini(k)}</span><span class="grow"><b>${esc(k)}</b><small>${nf(v.n)} okuma</small></span><span class="qty">${nf(v.q)}</span></div>`).join('')||'<div class="li muted">Kayıt yok</div>'}</div>`}
-function tables(c){const zn=id=>DB.zones[id]?.name||'',T=countAgg(c.id),arr=scansOf(c.id);
-  const ozet=[['Barkod','Ürün','Sayılan adet']];Object.keys(T).filter(b=>T[b]).sort().forEach(b=>ozet.push([b,pname(b)||'listede yok',T[b]]));
-  const bolge=[['Bölge','Barkod','Ürün','Adet']];zonesOf(c.id).forEach(z=>{const m=zoneAgg(z.id);Object.keys(m).filter(b=>m[b]).forEach(b=>bolge.push([z.name,b,pname(b),m[b]]))});
-  const ham=[['Zaman','Kişi','Bölge','Barkod','Ürün','İşlem','Adet','Silindi']];
-  arr.forEach(e=>{if(!DB.zones[e.z])return;ham.push([new Date(e.t).toLocaleString('tr-TR'),e.un,zn(e.z),e.bc,pname(e.bc),(KL[e.k]||e.k)+(e.expr?' · '+prettyExpr(e.expr):''),e.q,e.void?(e.vwhy||'evet')+' ('+(e.vu||'')+')':''])});
-  return{ozet:['Ürün toplamı',ozet,[0]],bolge:['Bölge bölge ürünler',bolge,[1]],ham:['Tüm okumalar',ham,[3]]}}
+function tables(c){const zn=id=>DB.zones[id]?.name||'',arr=scansOf(c.id).filter(e=>DB.zones[e.z]),live=arr.filter(e=>!e.void);
+  const T={},byU={},byZU={},users=[],zIn={};
+  for(const e of live){const u=e.un||'?';if(!users.includes(u))users.push(u);T[e.bc]=(T[e.bc]||0)+e.q;
+    (byU[e.bc]=byU[e.bc]||{})[u]=(byU[e.bc][u]||0)+e.q;const k=e.bc+'|'+e.z+'|'+u;byZU[k]=(byZU[k]||0)+e.q;(zIn[e.bc]=zIn[e.bc]||new Set()).add(zn(e.z))}
+  users.sort((a,b)=>a.localeCompare(b,'tr'));
+  const keys=Object.keys(T).filter(b=>T[b]).sort((a,b)=>(pname(a)||'~').localeCompare(pname(b)||'~','tr')||a.localeCompare(b));
+  // 1) Toplam: her ürün tek satır, toplam + kişi kişi
+  const toplam=[['Barkod','Ürün','Toplam adet',...users,'Bölgeler']];
+  keys.forEach(b=>toplam.push([b,pname(b)||'Listede olmayan ürün',T[b],...users.map(u=>byU[b][u]||''),[...zIn[b]].sort((x,y)=>x.localeCompare(y,'tr')).join(', ')]));
+  // 2) Detay: ürün + bölge + sayan + adet (filtrelemek için)
+  const detay=[['Barkod','Ürün','Bölge','Sayan','Adet']];
+  Object.entries(byZU).filter(([,q])=>q).map(([k,q])=>{const[b,z,u]=k.split('|');return[b,pname(b)||'Listede olmayan ürün',zn(z),u,q]})
+    .sort((x,y)=>(x[1]+x[0]).localeCompare(y[1]+y[0],'tr')||x[2].localeCompare(y[2],'tr')||x[3].localeCompare(y[3],'tr')).forEach(r=>detay.push(r));
+  // 3) Bölgeler
+  const bolgeler=[['Bölge','Sayan(lar)','Durum','Not','Adet','Ürün çeşidi']];
+  zonesOf(c.id).forEach(z=>{const m=zoneAgg(z.id);bolgeler.push([z.name,[...new Set(live.filter(e=>e.z===z.id).map(e=>e.un))].join(', '),z.done?'Bitti':z.holder?'Sayılıyor ('+z.holder+')':'Açık',z.note||'',sum(m),Object.values(m).filter(v=>v).length])});
+  // 4) Kişiler
+  const kisiler=[['Sayan','Toplam adet','Okuma sayısı','Ürün çeşidi']];
+  users.forEach(u=>{const L=live.filter(e=>e.un===u);kisiler.push([u,L.reduce((a,e)=>a+e.q,0),L.filter(e=>e.k==='s'||e.k==='m').length,new Set(L.map(e=>e.bc)).size])});
+  // 5) Tüm okumalar (silinenler dahil, işaretli)
+  const ham=[['Tarih','Saat','Sayan','Bölge','Barkod','Ürün','İşlem','Adet','Silindi']];
+  arr.forEach(e=>{const d=new Date(e.t);ham.push([d.toLocaleDateString('tr-TR'),d.toLocaleTimeString('tr-TR'),e.un,zn(e.z),e.bc,pname(e.bc),(KL[e.k]||e.k)+(e.expr?' · '+prettyExpr(e.expr):''),e.q,e.void?'Evet · '+(e.vwhy||'')+' ('+(e.vu||'')+')':''])});
+  return{toplam:['Toplam',toplam,[0],[16,34,12,...users.map(()=>11),20]],detay:['Detay',detay,[0],[16,34,12,12,9]],bolgeler:['Bölgeler',bolgeler,[],[12,22,18,26,9,11]],kisiler:['Kişiler',kisiler,[],[16,12,12,12]],ham:['Tüm okumalar',ham,[4],[11,9,12,12,16,34,18,8,22]]};
+}
+/* ---- küçük XLSX yazıcı (kütüphanesiz): çok sayfa, kalın başlık, filtre, sabit başlık satırı ---- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function zipStore(files){const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+  for(const[name,str]of files){const nb=enc.encode(name),data=enc.encode(str),crc=crc32(data);
+    const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,nb.length,true);
+    parts.push(new Uint8Array(h.buffer),nb,data);
+    const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,nb.length,true);c.setUint32(42,off,true);
+    cen.push(new Uint8Array(c.buffer),nb);off+=30+nb.length+data.length}
+  const cs=cen.reduce((a,x)=>a+x.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+function xlsx(sheets){const x=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'');
+  const col=i=>{let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s};
+  const files=[],ss=sheets.map(([title,rows,textCols,widths],si)=>{const w=Math.max(1,...rows.map(r=>r.length)),last=col(w-1)+rows.length;
+    const body=rows.map((r,ri)=>`<row r="${ri+1}">`+r.map((v,ci)=>{const ref=col(ci)+(ri+1),st=ri===0?' s="1"':'';
+      if(v===''||v==null)return ri===0?`<c r="${ref}"${st}/>`:'';
+      if(typeof v==='number'&&!textCols.includes(ci)&&ri>0)return`<c r="${ref}"><v>${v}</v></c>`;
+      return`<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${x(v)}</t></is></c>`}).join('')+'</row>').join('');
+    const cols=(widths||[]).map((wd,i)=>`<col min="${i+1}" max="${i+1}" width="${wd}" customWidth="1"/>`).join('');
+    files.push([`xl/worksheets/sheet${si+1}.xml`,`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>${cols?`<cols>${cols}</cols>`:''}<sheetData>${body}</sheetData>${rows.length>1?`<autoFilter ref="A1:${last}"/>`:''}</worksheet>`]);
+    return x(title).slice(0,31)});
+  files.unshift(['[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${ss.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`],
+    ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${ss.map((n,i)=>`<sheet name="${n}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')}</sheets><definedNames>${sheets.map(([t,rows],i)=>rows.length>1?`<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${ss[i]}'!$A$1:$${col(Math.max(1,...rows.map(r=>r.length))-1)}$${rows.length}</definedName>`:'').join('')}</definedNames></workbook>`],
+    ['xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${ss.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${ss.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+    ['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0F9D58"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>']);
+  return zipStore(files)}
+function fileName(c){const d=new Date().toLocaleDateString('tr-TR').replace(/\./g,'-');return(c.store||c.name.split(' · ')[0]||'Sayim').replace(/[^\p{L}\p{N} _-]/gu,'').trim()+' sayim '+d+'.xlsx'}
 async function copyRows(rows,textCols){const clean=v=>String(v??'').replace(/[\t\r\n]+/g,' ');
   const tsv=rows.map(r=>r.map(clean).join('\t')).join('\r\n');
   const html='<table>'+rows.map((r,i)=>'<tr>'+r.map((v,j)=>{const t=i?'td':'th';const st=textCols.includes(j)&&i?' style="mso-number-format:\'\\@\'"':'';return`<${t}${st}>${esc(clean(v))}</${t}>`}).join('')+'</tr>').join('')+'</table>';
   try{await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([tsv],{type:'text/plain'})})]);return true}catch(e){}
   try{await navigator.clipboard.writeText(tsv);return true}catch(e){}return tsv}
-ACT.export=()=>{const T=tables(cnt());
-  sheet({title:"Excel'e kopyala",html:`<p class="muted small">Birine dokunun, Excel'de A1'e yapıştırın.</p>${Object.entries(T).map(([k,[l,r]])=>`<button class="mitem" data-sa="c" data-k="${k}"><span>⧉</span><div style="flex:1"><b>${esc(l)}</b><div class="muted small">${nf(r.length-1)} satır</div></div></button>`).join('')}<div id="cpres"></div>`,
-    on:{c:async(b,_,ov)=>{const [l,rows,tc]=T[b.dataset.k];const r=await copyRows(rows,tc);const box=ov.querySelector('#cpres');
+ACT.export=async()=>{const c=cnt();if(!c)return;
+  const sh=sheet({title:"Excel",html:`<p class="muted small" id="xinfo">Tüm terminallerin son okumaları alınıyor…</p>`});
+  try{await syncNow();await pullCount(c.id,true)}catch(e){}
+  const info=sh.ov.querySelector('#xinfo');if(!info)return;
+  const T=tables(c),zs=zonesOf(c.id),open=zs.filter(z=>!z.done),mine=myPending();
+  const warn=[];if(open.length)warn.push(`Bitmemiş bölge: ${open.map(z=>esc(z.name)).join(', ')}`);if(mine)warn.push(`Bu terminalde ${mine} okuma henüz buluta gitmedi (dosyaya dahil).`);if(net==='off')warn.push('İnternet yok: diğer terminallerin son okumaları eksik olabilir.');
+  info.outerHTML=`${warn.length?`<div class="note warn">${warn.join('<br>')}</div>`:'<div class="note ok">Tüm terminallerin okumaları alındı.</div>'}
+    <button class="acc wide" data-sa="dl" style="min-height:3.6rem;font-size:1.1rem">⬇ Excel dosyasını indir</button>
+    <p class="muted small" style="margin:.5rem 0 0">Sayfalar: <b>Toplam</b> (her ürün tek satır, toplam + kişi kişi), <b>Detay</b> (ürün · bölge · sayan), <b>Bölgeler</b>, <b>Kişiler</b>, <b>Tüm okumalar</b>. Hepsinde filtre açık.</p>
+    <div class="lbl">Ya da panoya kopyala</div>${Object.entries(T).map(([k,[l,r]])=>`<button class="mitem" data-sa="c" data-k="${k}"><span>⧉</span><div style="flex:1"><b>${esc(l)}</b><div class="muted small">${nf(r.length-1)} satır</div></div></button>`).join('')}<div id="cpres"></div>`;
+  sh.ov.addEventListener('click',async e=>{const b=e.target.closest('[data-sa]');if(!b)return;
+    if(b.dataset.sa==='dl'){const blob=xlsx(Object.values(T)),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fileName(c);document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);fb('ok');toast('Excel indirildi','ok')}
+    if(b.dataset.sa==='c'){const[l,rows,tc]=T[b.dataset.k];const r=await copyRows(rows,tc);const box=sh.ov.querySelector('#cpres');
       if(r===true){box.innerHTML=`<div class="note ok" style="margin-top:.7rem">✓ "${esc(l)}" kopyalandı</div>`;fb('ok')}
-      else{box.innerHTML=`<div class="note warn" style="margin-top:.7rem">Otomatik kopyalama engellendi; metni seçip kopyalayın:</div><textarea rows="6" readonly>${esc(r)}</textarea>`;const ta=box.querySelector('textarea');ta.focus();ta.select()}}}})};
+      else{box.innerHTML=`<div class="note warn" style="margin-top:.7rem">Otomatik kopyalama engellendi; metni seçip kopyalayın:</div><textarea rows="6" readonly>${esc(r)}</textarea>`}}})};
 
 /* ================= CİHAZ TESTİ ================= */
 let lastTest=null,rawLog=[];
