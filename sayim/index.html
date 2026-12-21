@@ -481,6 +481,7 @@ function sheet({title,html,on={},dismiss=true,cls=''}){$('#toasts').innerHTML=''
   ov.innerHTML=`<div class="sh ${cls}" role="dialog" aria-modal="true"><div class="shh"><b>${esc(title)}</b>${dismiss?'<button class="x" data-sa="close" aria-label="Kapat">✕</button>':''}</div><div class="shb">${html}</div></div>`;
   const close=()=>{ov.remove();setTimeout(refocus,40)};
   ov.addEventListener('click',e=>{if(e.target===ov){if(dismiss)close();return}const b=e.target.closest('[data-sa]');if(!b)return;e.stopPropagation();if(b.dataset.sa==='close')return close();on[b.dataset.sa]?.(b,close,ov)});
+  ov.addEventListener('mousedown',e=>{if(inScan()&&e.target.closest('button')&&!ov.querySelector('input,textarea,select'))e.preventDefault()});
   document.body.appendChild(ov);return{ov,close}}
 function bindHold(el,fn,ms=1400){const i=el.querySelector('i');let t=null;const reset=()=>{clearTimeout(t);t=null;i.style.transition='none';i.style.width='0'};
   el.addEventListener('pointerdown',e=>{if(el.disabled)return;e.preventDefault();reset();void i.offsetWidth;i.style.transition=`width ${ms}ms linear`;i.style.width='100%';t=setTimeout(()=>{t=null;reset();vib('ok');fn()},ms)});
@@ -523,21 +524,37 @@ function burstStart(times){let i=times.length-1;while(i>0&&times[i]-times[i-1]<B
 function splitQty(v,times){const bs=burstStart(times),pre=v.slice(0,bs),code=v.slice(bs),p=pre.trim();
   if(bs>0&&code.trim().length>=6&&(/^\d{1,4}$/.test(p)||EXPR_RE.test(p))){const q=evalQty(p);if(q)return{code,qty:q,expr:hasOp(p)?p:''}}
   return{code:v,qty:null}}
+/* Barkod alanına elle (tuş takımından) yazılan kısa sayı = ADET.
+   Kısa bir duraksamadan sonra Adet kutusuna taşınır, barkod alanı boşalır; okuyucu her zaman boş alana yazar. */
+const MOVE_MS=650;let lastMoved=null;
 function bindScanInput(inp,pill,handler){
-  let t=null,times=[],prev='',repl=false;const gir=pill.querySelector('.gir');
+  let t=null,mt=null,times=[],prev='',repl=false;const gir=pill.querySelector('.gir');const isScan=inp.id==='scanInput';
   inp._inject=(v,tt)=>{inp.value=v;times=tt.slice(0,v.length);prev=v;show()};
   inp.addEventListener('beforeinput',e=>{if(inp.selectionStart!==inp.selectionEnd||/Paste|Replacement|Drop/.test(e.inputType||''))repl=true});
   const show=()=>{const v=inp.value,bs=burstStart(times),human=!!v&&!(bs===0&&v.length>=3);pill.classList.toggle('typing',human);if(!gir)return;
     const q=EXPR_RE.test(v)?evalQty(v):null;gir.textContent=q?(hasOp(v)?`${prettyExpr(v)} = ${nf(q)} · okutun`:`×${v} · şimdi okutun`):(/[*xX×+]$/.test(v)?'…':'Gir ↵')};
-  const commit=()=>{clearTimeout(t);const v=inp.value,tt=times;inp.value='';times=[];prev='';show();if(!v.trim())return;const r=splitQty(v,tt);handler(r.code,r.qty,r.expr)};
-  inp.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();commit()}else if(e.key==='Escape'){inp.value='';times=[];prev='';show()}});
-  inp.addEventListener('input',()=>{clearTimeout(t);const now=performance.now(),n=inp.value.length;
+  const reset=()=>{inp.value='';times=[];prev='';show()};
+  const commit=()=>{clearTimeout(t);clearTimeout(mt);const v=inp.value,tt=times;reset();if(!v.trim())return;lastMoved=null;const r=splitQty(v,tt);handler(r.code,r.qty,r.expr)};
+  const moveToQty=v=>{if(!isScan||!inScan()||inp.value!==v)return;const q=evalQty(v);if(!q)return;
+    pendQ=q;pendExpr=hasOp(v)?v:'';lastMoved={v,tt:times.slice(),t:performance.now(),q};reset();updateScan();vib('dup')};
+  inp.addEventListener('keydown',e=>{
+    if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();commit()}
+    else if(e.key==='Escape'){reset();if(isScan&&pendQ){pendQ=null;pendExpr='';updateScan()}}
+    else if(e.key==='Backspace'&&isScan&&!inp.value&&pendQ){e.preventDefault();const s0=String(pendExpr||pendQ).slice(0,-1);qtyFromBox(s0);lastMoved=null;updateScan()}});   // DEL: adedi sil
+  inp.addEventListener('input',()=>{clearTimeout(t);clearTimeout(mt);const now=performance.now();
     if(/[\r\n]/.test(inp.value)){inp.value=inp.value.replace(/[\r\n]+/g,'');return commit()}
-    const v=inp.value;if(repl||(!v.startsWith(prev)&&!prev.startsWith(v)))times=[];repl=false;
+    let v=inp.value;
+    // Adet kutusuna taşınmış sayının hemen ardından tek tek rakam gelirse (elle barkod yazılıyordu ya da okuyucu tuş tuş gönderiyor) geri birleştir
+    if(isScan&&!prev&&lastMoved&&v.length===1&&now-lastMoved.t<3000&&pendQ===lastMoved.q){v=lastMoved.v+v;inp.value=v;times=lastMoved.tt.slice();prev=lastMoved.v;pendQ=null;pendExpr='';lastMoved=null;updateScan()}
+    const replaced=repl||(!v.startsWith(prev)&&!prev.startsWith(v));
+    // Alandaki elle yazılmış adet, okuyucu tarafından silinip yerine barkod yazıldıysa adedi kaybetme
+    if(isScan&&replaced&&prev&&v.length>=6&&EXPR_RE.test(prev.trim())&&!EXPR_RE.test(v)&&evalQty(prev.trim())){pendQ=evalQty(prev.trim());pendExpr=hasOp(prev)?prev.trim():''}
+    if(replaced)times=[];repl=false;const n=v.length;
     if(n<times.length)times.length=n;else while(times.length<n)times.push(now);prev=v;show();
     const bs=burstStart(times),tail=v.slice(bs).trim(),fast=times.length>1&&times[n-1]-times[bs]<(n-bs)*BURST_MS;
     if(n-bs>=6&&fast)t=setTimeout(commit,350);
-    else if(n-bs>=8&&/^\d+$/.test(tail)&&[8,12,13,14].includes(tail.length)&&gtinOk(tail))t=setTimeout(commit,700)});
+    else if(n-bs>=8&&/^\d+$/.test(tail)&&[8,12,13,14].includes(tail.length)&&gtinOk(tail))t=setTimeout(commit,700);
+    else if(isScan&&n<=5&&(/^\d{1,4}$/.test(v)||(EXPR_RE.test(v)&&hasOp(v)))&&!(n>=3&&bs===0&&times[n-1]-times[0]<n*BURST_MS)){const snap=v;mt=setTimeout(()=>moveToQty(snap),MOVE_MS)}});
   inp.addEventListener('focus',()=>pill.classList.add('focus'));
   inp.addEventListener('blur',()=>{pill.classList.remove('focus');setTimeout(()=>{const a=document.activeElement;if(document.body.contains(inp)&&!sheetOpen()&&(!a||a===document.body||a.tagName==='BUTTON'))refocus()},60)})}
 
@@ -713,7 +730,8 @@ function fieldFlash(kind,text){const bf=$('#pill'),si=$('#scanInput');if(!bf||!s
   si.placeholder=({ok:'✓ ',unk:'! ',err:'✕ ',dup:'↻ '}[kind])+text;flashOn=true;clearTimeout(flashT);
   flashT=setTimeout(()=>{flashOn=false;bf.classList.remove('fl-ok','fl-unk','fl-err','fl-dup');si.placeholder=pendQ?'Şimdi ürünü okutun':'Barkod okutun'},kind==='err'?4000:2500)}
 function onScan(raw,preQty,preExpr){
-  if(!inScan())return;if(preQty){pendQ=preQty;pendExpr=preExpr||''}const z=Zn(DB.ui.zone);
+  if(!inScan())return;
+  $$('.ov').forEach(o=>{if(!o.querySelector('input,textarea,select,.hold'))o.remove()});if(preQty){pendQ=preQty;pendExpr=preExpr||''}const z=Zn(DB.ui.zone);
   const tr=String(raw).replace(/[\x00-\x1f]/g,'').trim();
   if(/^\d{1,4}$/.test(tr)||(EXPR_RE.test(tr)&&hasOp(tr))){const n=evalQty(tr);if(hasOp(tr)&&!n){fb('err');fieldFlash('err','İşlem anlaşılmadı: '+tr);return}pendQ=n||null;pendExpr=pendQ&&hasOp(tr)?tr:'';fb('dup');updateScan();if(pendQ&&pendQ>=DB.set.big)toast(`Sıradaki okuma ${nf(pendQ)} adet sayılacak`,'warn');return}
   const {bc}=normalize(raw);if(!bc||bc.length<3){fb('err');fieldFlash('err','Okunamadı, tekrar okutun');return}
@@ -730,8 +748,10 @@ ACT.leaveZone=()=>{pendQ=null;pendExpr='';DB.ui.zone=null;save();render()};
 ACT.toggleMode=()=>{mode=mode==='minus'?'plus':'minus';if(mode==='minus')vib('minus');updateScan()};
 ACT.more=()=>{const z=Zn(DB.ui.zone);sheet({title:'Diğer işlemler',html:`
   <button class="mitem" data-sa="minus"><span>−</span><div><b>Bir ürünü düş</b><div class="muted small">Yanlış sayılanı okutarak çıkar</div></div></button>
+  <button class="mitem" data-sa="log"><span>⌁</span><div><b>Son sinyaller</b><div class="muted small">Okuyucudan gelenler · sorun olursa fotoğrafını gönderin</div></div></button>
   <button class="mitem" data-sa="ren"><span>✎</span><div><b>Bölgeye isim ver</b><div class="muted small">Şu an: ${esc(z.name)}</div></div></button>`,
   on:{minus:(b,close)=>{close();mode='minus';vib('minus');updateScan()},
+    log:(b,close)=>{close();sheet({title:'Son sinyaller',html:`<div class="mono" style="font-size:.72rem;white-space:pre-wrap;max-height:60vh;overflow:auto">${esc(rawLog.slice(0,40).join('\n'))||'Henüz sinyal yok'}</div>`})},
     ren:(b,close)=>{close();askText({title:'Bölge adı',chips:ZONE_NAMES.filter(n=>!zonesOf(z.count_id).some(x=>up(x.name)===up(n))),ph:'veya yazın…',okLabel:'Kaydet',onOk:v=>{if(zonesOf(z.count_id).some(x=>x!==z&&up(x.name)===up(v))){fb('err');toast('Bu isimde bölge var','err');return}z.name=v;touchZone(z);updateScan()}})}}})};
 ACT.manual=()=>manualSheet();
 ACT.undo=()=>{const z=Zn(DB.ui.zone),arr=scansOf(z.count_id),uid=me().id;let e=null;
@@ -853,9 +873,9 @@ ACT.export=()=>{const T=tables(cnt());
 
 /* ================= CİHAZ TESTİ ================= */
 let lastTest=null,rawLog=[];
-function rawPush(s){if(DB.ui.tab!=='test')return;const t=new Date();rawLog.unshift(`${t.toLocaleTimeString('tr-TR')}.${String(t.getMilliseconds()).padStart(3,'0')}  ${s}`);rawLog=rawLog.slice(0,60);const el=$('#rawlog');if(el)el.textContent=rawLog.join('\n')}
-document.addEventListener('keydown',e=>rawPush(`tuş  key=${JSON.stringify(e.key)} code=${e.code||'-'} keyCode=${e.keyCode} hedef=${(document.activeElement&&document.activeElement.id)||document.activeElement?.tagName}`),true);
-document.addEventListener('input',e=>rawPush(`metin ${e.inputType||'-'} data=${JSON.stringify(e.data)} değer=${JSON.stringify(e.target.value)}`),true);
+function rawPush(s){const t=new Date();rawLog.unshift(`${t.toLocaleTimeString('tr-TR')}.${String(t.getMilliseconds()).padStart(3,'0')}  ${s}`);rawLog=rawLog.slice(0,60);const el=$('#rawlog');if(el)el.textContent=rawLog.join('\n')}
+document.addEventListener('keydown',e=>{if(document.activeElement&&document.activeElement.type==='password')return;rawPush(`tuş  key=${JSON.stringify(e.key)} code=${e.code||'-'} keyCode=${e.keyCode} hedef=${(document.activeElement&&document.activeElement.id)||document.activeElement?.tagName}`)},true);
+document.addEventListener('input',e=>{if(e.target&&e.target.type==='password')return;rawPush(`metin ${e.inputType||'-'} data=${JSON.stringify(e.data)} değer=${JSON.stringify(e.target.value)} (${e.target.id||e.target.tagName})`)},true);
 function renderTest(){V.dataset.v='test';
   V.innerHTML=`<button class="linkbtn" data-act="backSet" style="margin:0 0 .3rem;padding-left:0">‹ Ayarlar</button><div class="h1" style="margin-top:0">Cihaz testi</div><p class="lead">Bir barkod okutun; terminalin ayarı doğru mu söyleyeyim.</p>
     <label class="bcf" id="tpill"><input id="testInput" autocomplete="off" spellcheck="false" placeholder="Test için barkod okutun" aria-label="Test barkodu"></label>
