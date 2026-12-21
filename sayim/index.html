@@ -497,7 +497,7 @@ function vib(k){if(!DB.set.vib)return;try{navigator.vibrate?.({ok:30,unk:[70,50,
 function fb(k){beep(k);vib(k);const f=$('#flash');f.className='';void f.offsetWidth;f.className='on '+k}
 function toast(msg,k,act){const el=document.createElement('div');el.className='toast '+(k||'');el.innerHTML=`<span>${esc(msg)}</span>`;
   if(act){const b=document.createElement('button');b.textContent=act.label;b.onmousedown=e=>e.preventDefault();b.onclick=()=>{el.remove();act.fn();refocus()};el.appendChild(b)}
-  const box=$('#toasts');box.appendChild(el);while(box.children.length>2)box.firstChild.remove();setTimeout(()=>el.remove(),act?6000:k==='err'?3800:2600)}
+  const box=$('#toasts');box.appendChild(el);while(box.children.length>(inScan()?1:2))box.firstChild.remove();setTimeout(()=>el.remove(),act?6000:k==='err'?3800:2600)}
 let WL=null;async function wake(){if(!DB.set.wake||WL||!('wakeLock'in navigator))return;try{WL=await navigator.wakeLock.request('screen');WL.addEventListener('release',()=>WL=null)}catch(e){}}
 
 /* ================= pencereler ================= */
@@ -562,6 +562,13 @@ function splitQty(v,times,inBox){const bs=burstStart(times),pre=v.slice(0,bs),co
   return{code:v,qty:null}}
 /* Barkod alanına elle (tuş takımından) yazılan kısa sayı = ADET.
    Kısa bir duraksamadan sonra Adet kutusuna taşınır, barkod alanı boşalır; okuyucu her zaman boş alana yazar. */
+/* Android klavyesi: 'text' = açık kalabilir, 'hide' = okuyucu bağlantısı kurulduktan sonra klavye gizlenir, 'none' = hiç açılmaz */
+let kbT2=null;function applyKb(el){if(!el)return;const m=DB.set.kb||'text';clearTimeout(kbT2);
+  if(m==='hide'){el.setAttribute('inputmode','text');kbT2=setTimeout(()=>{if(document.activeElement===el)el.setAttribute('inputmode','none')},350)}
+  else el.setAttribute('inputmode',m==='none'?'none':'text')}
+// Android klavyesi açılıp sayı tuşlarını kapatırsa bir kez uyar
+let kbWarned=false;if(window.visualViewport)visualViewport.addEventListener('resize',()=>{if(!inScan()||kbWarned)return;const open=visualViewport.height<screen.height*0.6&&visualViewport.height<innerHeight*0.8+1&&document.activeElement&&document.activeElement.id==='scanInput';
+  if(open&&(DB.set.kb||'text')==='text'){kbWarned=true;toast('Android klavyesi sayı tuşlarını kapatıyor','warn',{label:'Gizle',fn:()=>{DB.set.kb='hide';save();const si=$('#scanInput');if(si){si.blur();setTimeout(()=>{si.focus();applyKb(si)},50)}toast('Klavye gizlendi. Okutmayı deneyin; okumazsa ⋯ › Klavye ayarı','ok')}})}});
 const MOVE_MS=180;let lastMoved=null,qStr='';
 function setQ(str){qStr=String(str||'').replace(/×/g,'*');const t=qStr.replace(/[*+]+$/,'');const n=t?evalQty(t):null;pendQ=n;pendExpr=n&&hasOp(t)?t:'';if(inScan())updateScan()}   // elle basılan rakam neredeyse anında Adet kutusuna geçer
 function bindScanInput(inp,pill,handler){
@@ -748,7 +755,7 @@ const SCAN_HTML=`<section class="scan">
   <div class="lines"><div class="lh"><span id="lineHead"></span><span>dokun → düzelt</span></div><div id="lineList"></div></div>
 </section>`;
 function scanEnter(){const z=Zn(DB.ui.zone);if(!last||last.e.z!==z.id)last=lastOf(z.id);if(V.dataset.v!=='scan:'+z.id){V.dataset.v='scan:'+z.id;V.innerHTML=SCAN_HTML;
-    const si=$('#scanInput');si.setAttribute('inputmode',DB.set.kb==='text'?'text':'none');bindScanInput(si,$('#pill'),onScan);bindQty()}
+    const si=$('#scanInput');applyKb(si);si.addEventListener('focus',()=>applyKb(si));bindScanInput(si,$('#pill'),onScan);bindQty()}
   updateScan();updStatus();refocus()}
 function lastOf(zid){const z=Zn(zid);if(!z)return null;const arr=scansOf(z.count_id),uid=me()?.id;for(let i=arr.length-1;i>=0;i--){const e=arr[i];if(e.z===zid&&!e.void&&e.uid===uid)return{e}}return null}
 function deltaText(e){if(e.expr)return`${prettyExpr(e.expr)} = ${sgn(e.q)}`;if(e.q<0)return`${sgn(e.q)} düşüldü`;if(e.k==='m')return`${sgn(e.q)} elle eklendi`;if(e.k==='a')return`${sgn(e.q)} düzeltme`;return`${sgn(e.q)} eklendi`}
@@ -791,9 +798,11 @@ ACT.leaveZone=()=>{pendQ=null;pendExpr='';DB.ui.zone=null;save();render()};
 ACT.toggleMode=()=>{mode=mode==='minus'?'plus':'minus';if(mode==='minus')vib('minus');updateScan()};
 ACT.more=()=>{const z=Zn(DB.ui.zone);sheet({title:'Diğer işlemler',html:`
   <button class="mitem" data-sa="minus"><span>−</span><div><b>Bir ürünü düş</b><div class="muted small">Yanlış sayılanı okutarak çıkar</div></div></button>
+  <button class="mitem" data-sa="kb"><span>⌨</span><div><b>Android klavyesi: ${({text:'Açık kalabilir',hide:'Gizli',none:'Hiç açılmasın'})[DB.set.kb||'text']}</b><div class="muted small">Dokununca değişir · sayı tuşlarını kapatıyorsa "Gizli" yapın</div></div></button>
   <button class="mitem" data-sa="log"><span>⌁</span><div><b>Son sinyaller</b><div class="muted small">Okuyucudan gelenler · sorun olursa fotoğrafını gönderin</div></div></button>
   <button class="mitem" data-sa="ren"><span>✎</span><div><b>Bölgeye isim ver</b><div class="muted small">Şu an: ${esc(z.name)}</div></div></button>`,
   on:{minus:(b,close)=>{close();mode='minus';vib('minus');updateScan()},
+    kb:(b,close)=>{close();const o=['text','hide','none'],n=o[(o.indexOf(DB.set.kb||'text')+1)%3];DB.set.kb=n;save();const si=$('#scanInput');if(si){si.blur();setTimeout(()=>{si.focus();applyKb(si)},60)}toast('Android klavyesi: '+({text:'Açık kalabilir',hide:'Gizli',none:'Hiç açılmasın'})[n]+' · şimdi bir ürün okutup deneyin','ok')},
     log:(b,close)=>{close();sheet({title:'Son sinyaller',html:`<div class="mono" style="font-size:.72rem;white-space:pre-wrap;max-height:60vh;overflow:auto">${esc(rawLog.slice(0,40).join('\n'))||'Henüz sinyal yok'}</div>`})},
     ren:(b,close)=>{close();askText({title:'Bölge adı',chips:ZONE_NAMES.filter(n=>!zonesOf(z.count_id).some(x=>up(x.name)===up(n))),ph:'veya yazın…',okLabel:'Kaydet',onOk:v=>{if(zonesOf(z.count_id).some(x=>x!==z&&up(x.name)===up(v))){fb('err');toast('Bu isimde bölge var','err');return}z.name=v;touchZone(z);updateScan()}})}}})};
 ACT.manual=()=>manualSheet();
@@ -992,7 +1001,7 @@ function renderTest(){V.dataset.v='test';
     <div id="tres" style="margin-top:.75rem"></div>
     <div class="card"><div class="row"><b class="grow">Ham sinyal günlüğü</b><button class="ghost" data-act="rawClear" style="min-height:2.3rem">Temizle</button></div><p class="muted small" style="margin:.2rem 0 .4rem">Okutunca burada hiçbir satır çıkmıyorsa terminal okuduğunu klavye olarak göndermiyor; okuyucu ayarından çıkış modunu "Klavye / Keystroke" yapın.</p><div id="rawlog" class="mono" style="font-size:.75rem;max-height:14rem;overflow:auto;white-space:pre-wrap"></div></div>
     <details class="card"><summary style="font-weight:700;cursor:pointer">Terminal ayar listesi</summary><ol class="steps"><li><b>Çıkış modu:</b> Klavye / Keyboard / Keystroke (Broadcast, Intent veya "kutuya doğrudan yaz" DEĞİL)</li><li><b>Sonek:</b> Enter. Önek: yok</li><li><b>Karakter arası gecikme:</b> 0</li><li><b>Barkod tipleri:</b> EAN-13/8, UPC, Code 128, Code 39, ITF-14, QR açık</li><li><b>UPC-A → EAN-13</b> açık, <b>kontrol hanesini gönder</b> açık</li></ol><p class="muted small">Zebra: DataWedge › Profile › Keystroke output · Honeywell: Scanner settings › Data processing › Wedge · Urovo/Chainway/Sunmi: Scanner › Output mode › Keyboard</p></details>`;
-  const i=$('#testInput'),pill=$('#tpill');i.setAttribute('inputmode',DB.set.kb==='text'?'text':'none');let times=[],t=null;
+  const i=$('#testInput'),pill=$('#tpill');applyKb(i);i.addEventListener('focus',()=>applyKb(i));let times=[],t=null;
   i.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();clearTimeout(t);const v=i.value;i.value='';if(v)testScan(v,e.key==='Enter'?'enter':'tab',times);times=[];return}if(e.key.length===1)times.push(performance.now())});
   i.addEventListener('input',()=>{clearTimeout(t);if(/[\r\n]/.test(i.value)){const v=i.value;i.value='';testScan(v,'nl',times);times=[];return}const g=times.length>1?times[times.length-1]-times[times.length-2]:0;if(i.value.length>=6&&g<BURST_MS)t=setTimeout(()=>{const v=i.value;i.value='';if(v)testScan(v,'none',times);times=[]},600)});
   i.addEventListener('focus',()=>pill.classList.add('focus'));i.addEventListener('blur',()=>pill.classList.remove('focus'));
@@ -1029,7 +1038,7 @@ ACT.setRead=()=>{const st=DB.set;
   const sw=(k,l)=>`<div class="toggle"><b>${l}</b><button class="sw ${st[k]?'on':''}" data-sa="sw" data-k="${k}" aria-label="${esc(l)}"></button></div>`;
   const sel=(k,l,o,d)=>`<div class="toggle"><div><b>${l}</b>${d?`<div class="muted small">${d}</div>`:''}</div><select data-set="${k}">${o.map(([v,t])=>`<option value="${v}" ${String(st[k])===String(v)?'selected':''}>${t}</option>`).join('')}</select></div>`;
   const sh=sheet({title:'Ses ve okuma',html:sw('sound','Ses')+sel('vol','Ses seviyesi',[['n','Normal'],['h','Yüksek'],['x','Çok yüksek']],'Terminalin medya sesi de açık olmalı')+'<div class="grid2" style="margin:.4rem 0 .2rem"><button data-sa="tst" data-k="ok">♪ Bilinen ürün</button><button data-sa="tst" data-k="err">♪ Hata</button></div>'+sw('vib','Titreşim')+sw('wake','Ekran kararmasın')
-    +sel('kb','Klavye uyumluluk modu',[['text','Açık (önerilen)'],['none','Kapalı']],'Açıkken her terminal okur. Ekran klavyesi açılıyorsa terminalde "Sanal klavyeyi göster" ayarını kapatın.')
+    +sel('kb','Android klavyesi',[['text','Açık kalabilir (her terminal okur)'],['hide','Gizle (sayı tuşları hep görünür)'],['none','Hiç açılmasın (Key pressure)']],'"Gizle" seçip okutun: okuyorsa öyle bırakın. Okumazsa "Açık kalabilir"e dönün ve terminalde Sanal klavyeyi göster ayarını kapatın.')
     +sel('guard','Çift okuma koruması',[[0,'Kapalı'],[250,'250 ms'],[350,'350 ms'],[500,'500 ms'],[800,'800 ms']])+sel('big','Büyük adet onayı',[[50,'50+'],[100,'100+'],[200,'200+'],[500,'500+'],[1000,'1000+']])+sel('font','Yazı boyutu',[['n','Normal'],['b','Büyük']]),
     on:{tst:b=>{beep(b.dataset.k);vib(b.dataset.k)},sw:b=>{const k=b.dataset.k;st[k]=!st[k];b.classList.toggle('on',st[k]);if(k==='wake'&&!st.wake&&WL){WL.release();WL=null}save()}}});
   sh.ov.querySelectorAll('select[data-set]').forEach(x=>x.addEventListener('change',()=>{const k=x.dataset.set;st[k]=['font','vol','kb'].includes(k)?x.value:Number(x.value);save();if(k==='vol')beep('ok');if(k==='kb')V.dataset.v='';render()}))};
