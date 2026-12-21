@@ -8,7 +8,7 @@
 <meta name="claude:search" content="El terminali için bulut tabanlı, çevrimdışı çalışabilen barkodlu mağaza sayım programı.">
 <style>
 :root{--bg:#f2f4f7;--s1:#fff;--s2:#eef1f5;--s3:#dfe4eb;--ln:#e3e8ee;--t:#131a24;--m:#6b7586;--acc:#0f9d58;--accd:#e3f5eb;--warn:#b87400;--warnd:#fff3d6;--err:#d93a40;--errd:#fdeaea;--info:#2563d9;--infod:#e9f0ff;--sh:0 1px 3px rgba(16,24,40,.07)}
-html{font-size:16px}html.bigfont{font-size:18.5px}
+html{font-size:clamp(13px,4.1vw,16px)}html.bigfont{font-size:clamp(15px,4.8vw,18.5px)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--t);font:1rem/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
 button{font:inherit;font-weight:600;border:0;border-radius:14px;min-height:3rem;padding:.6rem 1rem;background:var(--s2);color:var(--t);cursor:pointer;user-select:none;touch-action:manipulation}
@@ -204,6 +204,21 @@ body.scanning #toasts{bottom:.7rem}
 body.nologin #nav{display:none}
 .adm{font-size:.65rem;color:var(--info);font-weight:800}
 @media(max-width:400px){#top .uchip .adm{display:none}#top .brand span{display:none}}
+/* küçük terminal ekranları: her şey ekrana sığsın */
+.last[data-act]{cursor:pointer}.last .ld u{color:var(--info)}
+@media (max-height:700px){
+ .scan{gap:.4rem;padding:.4rem .5rem .5rem}
+ .stop .back{min-width:2.6rem;min-height:2.6rem}.stop .warnb{min-height:2.6rem;padding:.3rem .9rem}
+ .stop .zt{font-size:1.1rem}
+ .bcf{min-height:3.3rem;border-radius:13px}.bcf input{font-size:1.15rem}
+ .bcf[class*="fl-"] input::placeholder{font-size:.95rem;letter-spacing:0}
+ .last{min-height:0;padding:.55rem .6rem;border-radius:14px;border-width:2px}
+ .last .lname{font-size:1rem}.last .lq{font-size:clamp(2.4rem,13vw,3.4rem);margin:.1rem 0}
+ .last.empty .bars{font-size:1.6rem}
+ .acts button,.qrow button{min-height:3rem}.qrow input{min-height:3rem;font-size:1.2rem}
+ .lines{min-height:4.5rem}.line{min-height:2.8rem;padding:.4rem .75rem}
+}
+@media (max-height:520px){.last.empty .bars,.last.empty .small{display:none}.last .lname{-webkit-line-clamp:1}}
 </style>
 <div id="flash"></div><div id="toasts"></div>
 <script>window.SAYIM_CFG={url:'https://xwyqprocyftmpfblurcg.supabase.co',key:'sb_publishable_S7lun92CVtXgP9C_K7qqsA_t4H4HS00'};</script>
@@ -233,7 +248,7 @@ const NOTE_CHIPS=['Tamamı sayıldı','Üst raf kolili, açılmadı','Hasarlı �
 const uuid=()=>{try{return crypto.randomUUID()}catch(e){return'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16)})}};
 
 /* ================= veri ================= */
-function defDB(){return{v:3,dev:Math.random().toString(36).slice(2,8),set:{sound:true,vib:true,guard:350,big:200,font:'n',wake:true,vol:'h',kb:'none'},
+function defDB(){return{v:3,dev:Math.random().toString(36).slice(2,8),set:{sound:true,vib:true,guard:350,big:200,font:'n',wake:true,vol:'h',kb:'text'},
   stores:['Bağlıca Mağaza','Ayaş Mağaza','Kazan Depo','Merkez Depo'],session:null,recent:[],
   ui:{tab:'say',count:null,zone:null,ktab:'urun'},counts:{},zones:{},products:{},productsAt:null,since:{},tests:[],lastOk:0}}
 let DB=defDB();
@@ -679,9 +694,9 @@ function updateScan(){
   const C=zoneCache(z.id),m=C.m;
   if(last&&last.e.void)last=lastOf(z.id);
   const lc=$('#lastCard');
-  if(!last){lc.className='last empty';lc.innerHTML='<div class="bars">▌▍▌▌▍▌▍▌</div><b style="font-size:1.1rem;color:var(--t)">İlk ürünü okutun</b><div class="small">Her okuma +1 · çok adet: önce sayıyı yazıp okutun ya da “× Adet”</div>'}
-  else{const e=last.e,nm=pname(e.bc),q=m[e.bc]||0;lc.className='last '+(e.q<0?'minus':nm?'ok':'unk');
-    lc.innerHTML=`<div class="lname">${nm?esc(nm):'Listede olmayan ürün'}</div><div class="mono">${esc(e.bc)}</div><div class="lq">${nf(q)}</div><div class="ld">${esc(deltaText(e))} · bu bölgede toplam</div>`}
+  if(!last){lc.className='last empty';delete lc.dataset.act;lc.innerHTML='<div class="bars">▌▍▌▌▍▌▍▌</div><b style="font-size:1.1rem;color:var(--t)">İlk ürünü okutun</b><div class="small">Her okuma +1 · çok adet: önce sayıyı yazıp okutun ya da “× Adet”</div>'}
+  else{const e=last.e,nm=pname(e.bc),q=m[e.bc]||0;lc.className='last '+(e.q<0?'minus':nm?'ok':'unk');lc.dataset.act='lastCard';
+    lc.innerHTML=`<div class="lname">${nm?esc(nm):'Listede olmayan ürün'}</div><div class="mono">${esc(e.bc)}</div><div class="lq">${nf(q)}</div><div class="ld">${esc(deltaText(e))} · bu bölgede toplam · <u>düzelt</u></div>`}
   const nAll=Object.keys(m).length,lines=recentLines(z.id,m,60);
   $('#lineHead').innerHTML=`<b>${nf(C.tot)} adet</b> · ${nf(C.np)} ürün`;
   $('#lineList').innerHTML=lines.map(bc=>`<button class="line ${known(bc)?'':'unk'} ${m[bc]===0?'zero':''} ${last&&last.e.bc===bc?'hl':''}" data-act="line" data-bc="${esc(bc)}"><span class="ln"><b>${esc(pname(bc)||'Listede olmayan ürün')}</b><small>${esc(bc)}</small></span><span class="lq2">${nf(m[bc])}</span></button>`).join('')+(nAll>60?`<div class="muted small center" style="padding:.8rem">+${nf(nAll-60)} ürün daha · tamamı Rapor'da</div>`:'')||'<div class="muted small center" style="padding:1.2rem">Okunan ürünler burada görünür</div>'}
@@ -717,26 +732,29 @@ ACT.undo=()=>{const z=Zn(DB.ui.zone),arr=scansOf(z.count_id),uid=me().id;let e=n
   if(!e){fb('err');toast('Geri alınacak okuma yok','err');return}
   e.void=true;e.vu=me().username;e.vt=Date.now();e.vwhy='Geri al';touchScan(e);last=lastOf(z.id);fb('minus');updateScan();
   toast(`Geri alındı: ${pname(e.bc)||e.bc} (${sgn(-e.q)})`,'',{label:'Vazgeç',fn:()=>{e.void=false;delete e.vu;delete e.vt;delete e.vwhy;touchScan(e);last={e};updateScan()}})};
-/* satır içi adet kutusu */
-let qTarget=null,qTimes=[];
+/* satır içi adet kutusu: yazılan adet SIRADAKİ okutulacak ürüne uygulanır.
+   Son okutulanı düzeltmek için ürün kartına ya da satıra dokunulur. */
+let qTimes=[];
 function lastMine(){const e=last?.e;return(e&&!e.void&&e.z===DB.ui.zone&&e.uid===me().id&&['s','-'].includes(e.k))?e:null}
-function qtyOpen(){const e=lastMine();qTarget=e;$('.scan').classList.add('qmode');
-  $('#qlbl').innerHTML=e?`<b>${esc(pname(e.bc)||e.bc)}</b> — kaç adet?`:'Sıradaki okutulacak ürün kaç adet?';const q=$('#qtyIn');q.value='';qTimes=[];setTimeout(()=>q.focus(),30)}
-function qtyClose(){$('.scan')?.classList.remove('qmode');qTarget=null;setTimeout(refocus,30)}
-function qtyApply(){const q=$('#qtyIn'),v=q.value.trim();if(!v){qtyClose();return}
-  if(/^\d{6,}$/.test(v)){q.value='';qtyClose();onScan(v);return}       // adet kutusuna barkod okutuldu
-  const n=evalQty(v);if(!n){fb('err');q.select();toast('Adet anlaşılmadı','err');return}
-  const exs=hasOp(v)?v:'',e=qTarget;
-  if(!e){pendQ=n;pendExpr=exs;qtyClose();fb('dup');updateScan();return}
-  const neg=e.q<0;if(neg){const have=(zoneAgg(e.z)[e.bc]||0)-e.q;if(have<n){fb('err');toast(`Bölgede ${have} adet var`,'err');return}}
-  const apply=()=>{e.q=(neg?-1:1)*n;if(exs)e.expr=exs;else delete e.expr;touchScan(e);qtyClose();fb(neg?'minus':'ok');updateScan();fieldFlash(neg?'err':'ok',`${e.bc}  ×${nf(n)}`)};
-  n>=DB.set.big?confirmBig(n,apply):apply()}
-ACT.qty=()=>qtyOpen();ACT.qtyOk=()=>qtyApply();ACT.qtyX=()=>qtyClose();
+function qtyOpen(){$('.scan').classList.add('qmode');$('#qlbl').innerHTML='<b>Sıradaki ürün kaç adet?</b> Yazıp ✓ deyin, sonra ürünü okutun';
+  const q=$('#qtyIn');q.value=pendQ?(pendExpr||String(pendQ)):'';qTimes=[];setTimeout(()=>{q.focus();q.select()},30)}
+function qtyClose(){$('.scan')?.classList.remove('qmode');setTimeout(refocus,30)}
+function qtyApply(){const q=$('#qtyIn'),raw=q.value.replace(/[\r\n]/g,'').trim(),tt=qTimes;clearTimeout(q._t);q.value='';qTimes=[];
+  if(!raw){pendQ=null;pendExpr='';qtyClose();updateScan();return}
+  const sp=splitQty(raw,tt);
+  if(sp.qty||(/^\d{6,}$/.test(raw)&&burstStart(tt)===0)){qtyClose();onScan(sp.code,sp.qty,sp.expr);return}   // adet kutusundayken ürün okutuldu
+  const n=evalQty(raw);if(!n){fb('err');toast('Adet anlaşılmadı','err');q.value=raw;q.focus();return}
+  const set=()=>{pendQ=n;pendExpr=hasOp(raw)?raw:'';qtyClose();fb('dup');updateScan();fieldFlash('dup',`Sıradaki ürün ×${nf(n)} sayılacak`)};
+  n>=DB.set.big?confirmBig(n,set):set()}
+ACT.qty=()=>qtyOpen();ACT.qtyOk=()=>qtyApply();ACT.qtyX=()=>{const q=$('#qtyIn');if(q)q.value='';qtyClose()};
+ACT.lastCard=()=>{if(last&&last.e)lineSheet(last.e.bc)};
 function bindQty(){const q=$('#qtyIn');if(!q||q.dataset.b)return;q.dataset.b=1;
-  q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();e.stopPropagation();qtyApply()}else if(e.key==='Escape'){e.preventDefault();qtyClose()}});
-  q.addEventListener('input',()=>{const n=q.value.length;while(qTimes.length<n)qTimes.push(performance.now());qTimes.length=n;
-    if(n>=8&&/^\d+$/.test(q.value)&&qTimes[n-1]-qTimes[0]<n*BURST_MS){clearTimeout(q._t);q._t=setTimeout(qtyApply,350)}});
-  q.addEventListener('blur',()=>setTimeout(()=>{if($('.scan')?.classList.contains('qmode')&&document.activeElement!==q&&!sheetOpen()&&!document.activeElement?.closest?.('.qrow'))qtyClose()},200))}
+  q.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();e.stopPropagation();qtyApply()}else if(e.key==='Escape'){e.preventDefault();ACT.qtyX()}});
+  q.addEventListener('input',()=>{const n=q.value.length,now=performance.now();if(n<qTimes.length)qTimes.length=n;else while(qTimes.length<n)qTimes.push(now);
+    if(/[\r\n]/.test(q.value))return qtyApply();
+    const bs=burstStart(qTimes);clearTimeout(q._t);
+    if(n-bs>=6&&qTimes[n-1]-qTimes[bs]<(n-bs)*BURST_MS)q._t=setTimeout(qtyApply,350)});   // Enter'sız okuyucu
+  q.addEventListener('blur',()=>setTimeout(()=>{if($('.scan')?.classList.contains('qmode')&&document.activeElement!==q&&!sheetOpen()&&!document.activeElement?.closest?.('.qrow'))qtyApply()},250))}
 function manualSheet(){
   const z=Zn(DB.ui.zone),plist=Object.entries(DB.products),added=[];
   const sh=sheet({title:'Elle ekle',html:`<p class="muted small" style="margin-top:0">Barkodun altındaki rakamları yazıp <b>Gir</b>'e basın. Pencere açık kalır.</p>
@@ -875,7 +893,7 @@ ACT.setRead=()=>{const st=DB.set;
   const sw=(k,l)=>`<div class="toggle"><b>${l}</b><button class="sw ${st[k]?'on':''}" data-sa="sw" data-k="${k}" aria-label="${esc(l)}"></button></div>`;
   const sel=(k,l,o,d)=>`<div class="toggle"><div><b>${l}</b>${d?`<div class="muted small">${d}</div>`:''}</div><select data-set="${k}">${o.map(([v,t])=>`<option value="${v}" ${String(st[k])===String(v)?'selected':''}>${t}</option>`).join('')}</select></div>`;
   const sh=sheet({title:'Ses ve okuma',html:sw('sound','Ses')+sel('vol','Ses seviyesi',[['n','Normal'],['h','Yüksek'],['x','Çok yüksek']],'Terminalin medya sesi de açık olmalı')+'<div class="grid2" style="margin:.4rem 0 .2rem"><button data-sa="tst" data-k="ok">♪ Bilinen ürün</button><button data-sa="tst" data-k="err">♪ Hata</button></div>'+sw('vib','Titreşim')+sw('wake','Ekran kararmasın')
-    +sel('kb','Klavye uyumluluk modu',[['none','Kapalı (önerilen)'],['text','Açık']],'Okuyucu barkod alanına yazmıyorsa açın; ekran klavyesi açılabilir')
+    +sel('kb','Klavye uyumluluk modu',[['text','Açık (önerilen)'],['none','Kapalı']],'Açıkken her terminal okur. Ekran klavyesi açılıyorsa terminalde "Sanal klavyeyi göster" ayarını kapatın.')
     +sel('guard','Çift okuma koruması',[[0,'Kapalı'],[250,'250 ms'],[350,'350 ms'],[500,'500 ms'],[800,'800 ms']])+sel('big','Büyük adet onayı',[[50,'50+'],[100,'100+'],[200,'200+'],[500,'500+'],[1000,'1000+']])+sel('font','Yazı boyutu',[['n','Normal'],['b','Büyük']]),
     on:{tst:b=>{beep(b.dataset.k);vib(b.dataset.k)},sw:b=>{const k=b.dataset.k;st[k]=!st[k];b.classList.toggle('on',st[k]);if(k==='wake'&&!st.wake&&WL){WL.release();WL=null}save()}}});
   sh.ov.querySelectorAll('select[data-set]').forEach(x=>x.addEventListener('change',()=>{const k=x.dataset.set;st[k]=['font','vol','kb'].includes(k)?x.value:Number(x.value);save();if(k==='vol')beep('ok');if(k==='kb')V.dataset.v='';render()}))};
