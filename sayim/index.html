@@ -120,7 +120,7 @@ body.scanning #top,body.scanning #nav{display:none}body.scanning #view{padding:0
 .qrow{display:none;grid-template-columns:1fr 3.6rem 3.2rem;gap:.45rem;align-items:center}.qrow .qlbl{grid-column:1/-1;font-size:.82rem;color:var(--m);margin-bottom:-.2rem}
 .qrow input{min-height:3.6rem;font-size:1.35rem;font-weight:800;border:2px solid var(--acc);text-align:center}.qrow button{min-height:3.6rem;padding:0;font-size:1.3rem}
 .scan.qmode .qrow{display:grid}.scan.qmode #acts{display:none}
-.acts{display:grid;grid-template-columns:1fr 1fr 3.4rem;gap:.45rem}
+.acts{display:grid;grid-template-columns:5.2rem 1fr 1fr 3.4rem;gap:.45rem}
 .acts button{min-height:3.6rem;font-size:1rem;padding:.4rem .3rem}
 .acts .more{background:#fff;box-shadow:var(--sh);font-size:1.4rem;padding:0}
 .btnw{background:#fff;box-shadow:var(--sh)}
@@ -206,7 +206,7 @@ body.nologin #nav{display:none}
 @media(max-width:400px){#top .uchip .adm{display:none}#top .brand span{display:none}}
 .scanrow{display:grid;grid-template-columns:1fr 5.4rem;gap:.45rem;align-items:stretch}
 .scanrow .bcf{min-width:0}
-.qbox{display:flex;flex-direction:column;justify-content:center;background:#fff;border:2px solid var(--s3);border-radius:16px;box-shadow:var(--sh);padding:.2rem .4rem;cursor:text}
+.acts .qbox{min-height:3.6rem}.qbox{display:flex;flex-direction:column;justify-content:center;background:#fff;border:2px solid var(--s3);border-radius:16px;box-shadow:var(--sh);padding:.2rem .4rem;cursor:text}
 .qbox small{font-size:.68rem;font-weight:700;color:var(--m);text-align:center;line-height:1}
 .qbox input{border:0;outline:0;background:transparent;padding:0;min-height:0;text-align:center;font-size:1.45rem;font-weight:900;width:100%;font-variant-numeric:tabular-nums}
 .qbox input::placeholder{color:#c3c9d3}
@@ -218,7 +218,7 @@ body.nologin #nav{display:none}
  .scan{gap:.4rem;padding:.4rem .5rem .5rem}
  .stop .back{min-width:2.6rem;min-height:2.6rem}.stop .warnb{min-height:2.6rem;padding:.3rem .9rem}
  .stop .zt{font-size:1.1rem}
- .bcf,.qbox{min-height:3.3rem;border-radius:13px}.scanrow{grid-template-columns:1fr 4.6rem}.qbox input{font-size:1.25rem}.bcf input{font-size:1.15rem}
+ .bcf{min-height:3.3rem;border-radius:13px}.acts .qbox{min-height:3rem;border-radius:13px}.acts{grid-template-columns:4.6rem 1fr 1fr 3rem}.qbox input{font-size:1.25rem}.bcf input{font-size:1.15rem}
  .bcf[class*="fl-"] input::placeholder{font-size:.95rem;letter-spacing:0}
  .last{min-height:0;padding:.55rem .6rem;border-radius:14px;border-width:2px}
  .last .lname{font-size:1rem}.last .lq{font-size:clamp(2.4rem,13vw,3.4rem);margin:.1rem 0}
@@ -682,12 +682,10 @@ let mode='plus',last=null,lastRaw='',lastT=0,pendQ=null,pendExpr='';
 const SCAN_HTML=`<section class="scan">
   <div class="stop"><button class="back" data-act="leaveZone" aria-label="Geri">‹</button><div class="zt"><span id="szName"></span><small id="szSub"></small></div><button class="warnb" data-act="finishZone">Bitir</button></div>
   <div class="sync" id="ssync"></div>
-  <div class="scanrow">
   <label class="bcf" id="pill"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg><input id="scanInput" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Barkod okutun" aria-label="Barkod"><span class="gir">Gir ↵</span><button class="pq" data-act="clearPend" aria-label="Adedi iptal et"></button></label>
-  <label class="qbox" id="qbox"><small>Adet</small><input id="qtyFix" inputmode="numeric" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="1" aria-label="Adet"></label></div>
   <div class="minusbar">Sıradaki okutulan ürün DÜŞÜLECEK · <u data-act="toggleMode">vazgeç</u></div>
   <div class="last" id="lastCard"></div>
-  <div class="acts" id="acts"><button class="btnw" data-act="undo">↶ Geri al</button><button class="btnw" data-act="manual">⌨ Elle</button><button class="more" data-act="more" aria-label="Diğer">⋯</button></div>
+  <div class="acts" id="acts"><label class="qbox" id="qbox"><small>Adet</small><input id="qtyFix" inputmode="numeric" enterkeyhint="done" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="1" aria-label="Adet"></label><button class="btnw" data-act="undo">↶ Geri al</button><button class="btnw" data-act="manual">⌨ Elle</button><button class="more" data-act="more" aria-label="Diğer">⋯</button></div>
   <div class="lines"><div class="lh"><span id="lineHead"></span><span>dokun → düzelt</span></div><div id="lineList"></div></div>
 </section>`;
 function scanEnter(){const z=Zn(DB.ui.zone);if(!last||last.e.z!==z.id)last=lastOf(z.id);if(V.dataset.v!=='scan:'+z.id){V.dataset.v='scan:'+z.id;V.innerHTML=SCAN_HTML;
