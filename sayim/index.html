@@ -284,7 +284,7 @@ const uuid=()=>{try{return crypto.randomUUID()}catch(e){return'xxxxxxxx-xxxx-4xx
 
 /* ================= veri ================= */
 function defDB(){return{v:3,dev:Math.random().toString(36).slice(2,8),set:{sound:true,vib:true,guard:350,big:200,font:'n',wake:true,vol:'h',kb:'text'},
-  stores:['Bağlıca Mağaza','Ayaş Mağaza','Kazan Depo','Merkez Depo'],session:null,recent:[],
+  stores:['Bağlıca Mağaza','Ayaş Mağaza','Kazan Depo'],session:null,recent:[],
   ui:{tab:'say',count:null,zone:null,ktab:'urun'},counts:{},zones:{},products:{},productsAt:null,since:{},tests:[],lastOk:0}}
 let DB=defDB();
 const SC={};                                   // sayım id → okumalar (sıralı)
@@ -350,6 +350,7 @@ async function loadAll(){
   }
   if(storeMode==='ls'){try{const d=JSON.parse(localStorage.getItem('petmon_sayim3_ls')||'null');if(d){DB=Object.assign(defDB(),d.DB);Object.assign(SC,d.SC||{})}}catch(e){}}
   const def=defDB();DB.set=Object.assign(def.set,DB.set||{});DB.ui=Object.assign(def.ui,DB.ui||{});
+  DB.stores=(DB.stores||def.stores).filter(x=>up(x)!==up('Merkez Depo'));   // Merkez Depo = Kazan Depo, listeden kaldırıldı
   // bölgesi kaybolmuş okumalar için bölge kur (hiçbir okuma görünmez kalmasın)
   for(const cid in SC){if(!DB.counts[cid]&&SC[cid].length)DB.counts[cid]={id:cid,name:'Kurtarılan sayım',store:'',created:SC[cid][0].t,closed:false,v:0,dirty:0,synced:1};
     for(const e of SC[cid])if(!DB.zones[e.z])DB.zones[e.z]={id:e.z,count_id:cid,name:'Kurtarılan bölge',done:false,holder:null,created:e.t,v:0,dirty:0,synced:1}}
