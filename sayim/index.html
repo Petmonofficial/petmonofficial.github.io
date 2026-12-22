@@ -404,10 +404,12 @@ async function syncNow(){
       const zm=new Map(zs.map(z=>[z.id,z]));(r.zones||[]).forEach(([id,v])=>{const z=zm.get(id);if(z&&z.v<=v){z.dirty=0;z.synced=1;acked++}});
       const sm=new Map(ss.map(e=>[e.id,e])),done=[];(r.scans||[]).forEach(([id,v])=>{const e=sm.get(id);if(e&&e.v<=v){e.dirty=0;done.push(e);acked++}});
       putEvs(done,true);
+      (r.remap||[]).forEach(([o,n])=>remapCount(o,n));
+      (r.zone_renames||[]).forEach(([id,nm])=>{const z=DB.zones[id];if(z){z.name=nm;if(DB.ui.zone===id&&inScan())updateScan()}});
       (r.gone||[]).forEach(cid=>{if(DB.counts[cid]?.synced)removeCountLocal(cid,'Bir sayım yönetici tarafından silindi');else if(DB.counts[cid]){DB.counts[cid].dirty=1}});
       (r.gone_zones||[]).forEach(zid=>removeZoneLocal(zid));
       save();progressed=progressed||acked>0;
-      if(!acked&&!(r.gone||[]).length&&!(r.gone_zones||[]).length){lastErr='Sunucu kayıtları kabul etmedi';break}
+      if(!acked&&!(r.gone||[]).length&&!(r.gone_zones||[]).length&&!(r.remap||[]).length){lastErr='Sunucu kayıtları kabul etmedi';break}
     }
     net='ok';backoff=3000;DB.lastOk=Date.now();if(progressed)lastErr='';
   }catch(err){
@@ -418,6 +420,16 @@ async function syncNow(){
   }finally{syncing=false;updStatus()}
   if((myPending()||metaPending())&&DB.session)syncSoon(net==='off'||lastErr?backoff:800);
 }
+/* Bulut, bu terminalin açtığı sayımı aynı mağazanın zaten açık olan sayımına bağladıysa: yerel kayıtları o sayıma taşı */
+function remapCount(oldId,newId){if(oldId===newId||!DB.counts[oldId])return;const o=DB.counts[oldId];
+  if(!DB.counts[newId])DB.counts[newId]=Object.assign({},o,{id:newId,dirty:0,synced:1,v:0});
+  delete DB.counts[oldId];delete DB.since[oldId];
+  for(const z of Object.values(DB.zones))if(z.count_id===oldId)z.count_id=newId;
+  const moved=(SC[oldId]||[]);moved.forEach(e=>e.sid=newId);delete SC[oldId];
+  if(moved.length){const arr=scansOf(newId);arr.push(...moved);arr.sort((a,b)=>(a.o||0)-(b.o||0));putEvs(moved)}
+  if(DB.ui.count===oldId)DB.ui.count=newId;evVer++;save(true);
+  toast('Bu mağazanın açık sayımı vardı, ona katıldınız','ok');
+  if(DB.ui.tab==='say'&&!inScan())render();else if(inScan())updateScan()}
 async function pullCount(cid,force){
   if(!DB.session||!cid)return;if(!force&&Date.now()-lastPull<3000)return;lastPull=Date.now();
   const c=DB.counts[cid];if(c&&!c.synced)return;            // henüz buluta gitmemiş
@@ -707,7 +719,8 @@ ACT.newCount=()=>sheet({title:'Hangi yer sayılacak?',html:`<div class="tiles">$
 async function createFor(st){
   const name=`${st} · ${day(Date.now())}`;
   await refreshCounts();   // başka terminal aynı sayımı açtıysa ona katıl
-  const ex=Object.values(DB.counts).find(x=>!x.closed&&up(x.name)===up(name));
+  // aynı mağazanın açık sayımı varsa (tarihi farklı olsa da, ör. gece yarısını geçen sayım) ona katıl
+  const ex=Object.values(DB.counts).filter(x=>!x.closed&&(up(x.store||'')===up(st)||up(x.name)===up(name))).sort((a,b)=>(a.created||0)-(b.created||0))[0];
   if(ex){DB.ui.count=ex.id;DB.ui.zone=null;save();render();toast('Bu sayım zaten açık, ona katıldınız','ok');pullCount(ex.id,true).then(()=>{if(!inScan())renderSay()});return}
   const c={id:uuid(),name,store:st,created:Date.now(),closed:false,v:0,dirty:1};bump(c);DB.counts[c.id]=c;DB.ui.count=c.id;DB.ui.zone=null;save();syncSoon(100);render()}
 function nextZoneName(){const c=cnt(),zs=zonesOf(c.id),idle=zs.find(z=>!z.done&&!z.holder&&!scansOf(c.id).some(e=>e.z===z.id));if(idle)return idle.name;
