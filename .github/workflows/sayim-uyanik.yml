@@ -1,0 +1,16 @@
+name: Sayim bulutu uyanik kalsin
+# Supabase ucretsiz projesi 7 gun hic kullanilmazsa uykuya gecer.
+# Bu is her gun bir kez kucuk bir istek gondererek projeyi uyanik tutar. Veri okumaz, yazmaz.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Sayim bulutuna kucuk bir istek
+        run: |
+          curl -fsS -X POST "https://xwyqprocyftmpfblurcg.supabase.co/rest/v1/rpc/sy_setup_needed" \
+            -H "apikey: sb_publishable_S7lun92CVtXgP9C_K7qqsA_t4H4HS00" \
+            -H "Content-Type: application/json" -d '{}'
