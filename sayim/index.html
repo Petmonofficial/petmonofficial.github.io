@@ -821,9 +821,11 @@ function onScan(raw,preQty,preExpr){
   const tr=String(raw).replace(/[\x00-\x1f]/g,'').trim();
   if(/^\d{1,4}$/.test(tr)||(EXPR_RE.test(tr)&&hasOp(tr))){const n=evalQty(tr);if(hasOp(tr)&&!n){fb('err');fieldFlash('err','İşlem anlaşılmadı: '+tr);return}setQ(n?tr:'');fb('dup');if(pendQ&&pendQ>=DB.set.big)toast(`Sıradaki okuma ${nf(pendQ)} adet sayılacak`,'warn');return}
   const {bc}=normalize(raw);if(!bc||bc.length<3){fb('err');fieldFlash('err','Okunamadı, tekrar okutun');return}
-  if(/^\d{15,}$/.test(bc)){const parts=splitGtins(bc);
-    if(parts&&parts.length>1){parts.forEach(p=>onScan(p));return}
-    fb('err');fieldFlash('err','Barkod çok uzun, sayılmadı · tekrar okutun');rawPush('REDDEDİLDİ (çok uzun): '+bc);return}
+  if(/^\d{15,}$/.test(bc)&&!known(bc)&&!(DB.longOk||{})[bc]){const parts=splitGtins(bc),hasP=Object.keys(DB.products).length>0;
+    if(parts&&parts.length>1&&(!hasP||parts.some(known))){parts.forEach(p=>onScan(p));return}
+    fb('err');fieldFlash('err','Uzun barkod, sayılmadı · kontrol edin');rawPush('SORULDU (uzun, '+bc.length+' hane): '+bc);
+    sheet({title:'Uzun barkod',html:`<p class="mono center" style="word-break:break-all;font-size:1.15rem;margin:.2rem 0 .5rem">${esc(bc)}</p><p class="center"><b>${bc.length} haneli.</b> Art arda basınca iki okuma birleşmiş olabilir.</p><p class="muted small center">Ürünün üstündeki barkod gerçekten bu kadar uzunsa <b>Say</b>'a basın; bu terminal o barkodu bir dahaki sefere sormadan sayar. Değilse ürünü tekrar okutun.</p><div class="grid2"><button data-sa="close">Sayma</button><button class="warnb" data-sa="ok">Say</button></div>`,
+      on:{ok:(b,close)=>{(DB.longOk=DB.longOk||{})[bc]=1;save();close();onScan(bc)}}});return}
   const now=Date.now();if(DB.set.guard&&raw===lastRaw&&now-lastT<DB.set.guard&&!pendQ){lastT=now;fb('dup');fieldFlash('dup','Çift okuma, sayılmadı');return}
   lastRaw=raw;lastT=now;let q=1,k='s',ex={};
   if(pendQ){q=pendQ;pendQ=null;if(pendExpr)ex.expr=pendExpr;pendExpr='';qStr=''}
