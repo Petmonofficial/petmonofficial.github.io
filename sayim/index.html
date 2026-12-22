@@ -256,7 +256,7 @@ body.scanning #toasts{top:.4rem;bottom:auto}
 @media (max-height:520px){.last.empty .bars,.last.empty .small{display:none}.last .lname{-webkit-line-clamp:1}}
 </style>
 <div id="flash"></div><div id="toasts"></div>
-<script>window.SAYIM_CFG={url:'https://xwyqprocyftmpfblurcg.supabase.co',key:'sb_publishable_S7lun92CVtXgP9C_K7qqsA_t4H4HS00'};</script>
+<script>window.SAYIM_CFG={url:'https://xwyqprocyftmpfblurcg.supabase.co',key:'sb_publishable_S7lun92CVtXgP9C_K7qqsA_t4H4HS00',build:'20261222115221'};</script>
 <script>
 'use strict';
 /* =====================================================================
@@ -326,9 +326,11 @@ function delEvIds(ids){if(!ids.length)return;ids.forEach(id=>{delete walMem[id];
   try{const tx=idb.transaction('ev','readwrite'),st=tx.objectStore('ev');ids.forEach(id=>st.delete(id));tx.onerror=tx.onabort=()=>saveFail(tx.error)}catch(err){saveFail(err)}}
 function metaObj(){return DB}
 let saveT=null;
+function metaJson(){if(storeMode!=='idb')return JSON.stringify(DB);const P=DB.products;DB.products=undefined;try{return JSON.stringify(DB)}finally{DB.products=P}}
+function saveProducts(){if(storeMode!=='idb')return save();try{const tx=idb.transaction('meta','readwrite');tx.objectStore('meta').put(DB.products||{},'products');tx.onerror=tx.onabort=()=>saveFail(tx.error)}catch(e){saveFail(e)}}
 function save(now){clearTimeout(saveT);
-  if(storeMode==='idb'){try{localStorage.setItem(WAL_META,JSON.stringify(DB))}catch(e){}}
-  const f=()=>{if(storeMode==='idb'){try{const j=JSON.stringify(DB),tx=idb.transaction('meta','readwrite');tx.objectStore('meta').put(JSON.parse(j),'db');
+  if(storeMode==='idb'){try{localStorage.setItem(WAL_META,metaJson())}catch(e){}}
+  const f=()=>{if(storeMode==='idb'){try{const j=metaJson(),tx=idb.transaction('meta','readwrite');tx.objectStore('meta').put(JSON.parse(j),'db');
       tx.oncomplete=()=>{try{if(localStorage.getItem(WAL_META)===j)localStorage.removeItem(WAL_META)}catch(e){}};tx.onerror=tx.onabort=()=>saveFail(tx.error)}catch(e){saveFail(e)}}
     else{try{localStorage.setItem('petmon_sayim3_ls',JSON.stringify({DB,SC}))}catch(e){saveFail(e)}}};
   now?f():saveT=setTimeout(f,150)}
@@ -344,6 +346,9 @@ async function loadAll(){
         try{wk.forEach(k=>localStorage.removeItem(k));localStorage.removeItem(WAL_META)}catch(e){}window.__recovered=wl.length+(wMeta?1:0)}
       const meta=await idbReq(idb.transaction('meta').objectStore('meta').get('db'));
       if(meta)DB=Object.assign(defDB(),meta);
+      const prods=await idbReq(idb.transaction('meta').objectStore('meta').get('products'));
+      if(prods)DB.products=prods;else if(meta&&meta.products&&Object.keys(meta.products).length)await new Promise(res=>{const tx=idb.transaction('meta','readwrite');tx.objectStore('meta').put(meta.products,'products');tx.oncomplete=tx.onerror=tx.onabort=res});
+      if(!DB.products)DB.products={};
       const all=await idbReq(idb.transaction('ev').objectStore('ev').getAll());
       all.sort((a,b)=>(a.o||0)-(b.o||0));for(const e of all)scansOf(e.sid).push(e);
     }catch(e){storeMode='ls'}
@@ -439,6 +444,9 @@ function onRemoteChange(cid){if(DB.ui.count!==cid||sheetOpen()&&!inScan())return
     sheet({title:'Okuma kapandı',html:`<p class="center" style="font-size:1.05rem">${esc(why)}.</p><p class="muted small center">Bu bölgede artık okuma yapılamaz. Devam etmek için başka bir bölge seçin.</p><button class="acc wide" data-sa="close">Tamam</button>`});return}
   if(inScan())updateScan();
   else if(DB.ui.tab==='say'&&V.dataset.v==='say'&&!sheetOpen())renderSay()}
+const IDX={};
+function idxOf(cid){const arr=scansOf(cid);let c=IDX[cid];if(!c||c.arr!==arr||c.len>arr.length||c.ver!==evVer){c=IDX[cid]={arr,len:0,ver:evVer,m:new Map()}}
+  for(let i=c.len;i<arr.length;i++)c.m.set(arr[i].id,arr[i]);c.len=arr.length;return c.m}
 async function pullCount(cid,force){
   if(!DB.session||!cid)return;if(!force&&Date.now()-lastPull<2500)return;lastPull=Date.now();
   const c=DB.counts[cid];if(c&&!c.synced)return;            // henüz buluta gitmemiş
@@ -450,11 +458,15 @@ async function pullCount(cid,force){
       const lc=DB.counts[cid],wasClosed=lc?.closed;if(lc&&!lc.dirty){lc.name=r.count.name;lc.store=r.count.store;lc.closed=r.count.closed;lc.v=r.count.v}
       if(lc&&r.count.closed!==wasClosed)changed=true;
       for(const z of r.zones){const l=DB.zones[z.id];if(!l||!l.dirty||z.v>=l.v){if(!l||l.done!==z.done||l.name!==z.name||l.holder!==z.holder)changed=true;DB.zones[z.id]=Object.assign(l||{created:Date.now()},{id:z.id,count_id:cid,name:z.name,done:z.done,note:z.note,holder:z.holder,done_by:z.done_by,v:z.v,dirty:0,synced:1})}}
-      if(r.scans.length){const arr=scansOf(cid),idx=new Map(arr.map(e=>[e.id,e])),ch=[];let added=false;
+      if(r.scans.length){const arr=scansOf(cid),idx=idxOf(cid),ch=[],n0=arr.length;let added=false,modified=false;
         for(const x of r.scans){const[id,zone_id,user_id,username,bc,q,kind,expr,t,o,voided,void_by,void_at,void_why,why,v]=x;const l=idx.get(id);
           const rec={id,sid:cid,z:zone_id,uid:user_id,un:username,bc,q,k:kind,expr:expr||undefined,t:Date.parse(t),o:o||Date.parse(t)*1000,void:voided||undefined,vu:void_by||undefined,vt:void_at?Date.parse(void_at):undefined,vwhy:void_why||undefined,why:why||undefined,v,dirty:0};
-          if(!l){arr.push(rec);ch.push(rec);added=true}else if(!l.dirty||v>=l.v){Object.keys(l).forEach(k=>{if(!(k in rec))delete l[k]});Object.assign(l,rec);ch.push(l)}}
-        if(added)arr.sort((a,b)=>(a.o||0)-(b.o||0));putEvs(ch,true);evVer++;if(ch.length)changed=true}
+          if(!l){arr.push(rec);idx.set(id,rec);ch.push(rec);added=true}
+          else if(!l.dirty&&l.v===v)continue;   // zaten aynısı elimizde (çoğu kez kendi gönderdiğimiz okuma)
+          else if(!l.dirty||v>=l.v){Object.keys(l).forEach(k=>{if(!(k in rec))delete l[k]});Object.assign(l,rec);ch.push(l);modified=true}}
+        if(added){let ok=true;for(let i=Math.max(1,n0);i<arr.length;i++)if((arr[i].o||0)<(arr[i-1].o||0)){ok=false;break}
+          if(!ok){arr.sort((a,b)=>(a.o||0)-(b.o||0));modified=true}}
+        if(ch.length){putEvs(ch,true);changed=true;if(modified)evVer++}}
       DB.since[cid]=r.useq;if(!r.more)break}
     net='ok';save();if(changed)onRemoteChange(cid);
   }catch(err){if(err.code==='OTURUM')sessionExpired();else if(err.code==='NET')net='off'}
@@ -475,7 +487,7 @@ async function refreshCounts(){
 async function refreshProducts(){
   if(!DB.session)return;
   try{const r=await rpc('sy_products_get',{p_token:DB.session.token,p_at:DB.productsAt});
-    if(!r.same){const P={};(r.rows||[]).forEach(([b,n])=>P[b]=n);DB.products=P;DB.productsAt=r.at;save();evVer++;if(inScan())updateScan()}}
+    if(!r.same){const P={};(r.rows||[]).forEach(([b,n])=>P[b]=n);DB.products=P;DB.productsAt=r.at;saveProducts();save();evVer++;if(inScan())updateScan()}}
   catch(err){if(err.code==='OTURUM')sessionExpired()}
 }
 function sessionExpired(){if(!DB.session)return;DB.session=null;save(true);render();toast('Oturum kapandı, tekrar giriş yapın. Okumalarınız silinmedi.','warn')}
@@ -703,7 +715,10 @@ ACT.logout=()=>{const n=myPending();
   if(n)danger({title:'Çıkış yap',label:'Çıkış yap',text:`<b>${nf(n)}</b> okumanız henüz buluta gönderilmedi. Silinmezler, bu terminalde bekler; tekrar giriş yaptığınızda gönderilir.`,onOk:go});else go()};
 
 /* ================= SAYIM: liste → sayım → bölge ================= */
-function countQty(c){const arr=SC[c.id];if(arr&&arr.length){let s=0;for(const e of arr)if(!e.void)s+=e.q;return s}return c.rq||0}
+const ZS={};   // sayım başına bölge toplamları; yeni okumalar eklendikçe artımlı güncellenir
+function zoneSums(cid){const arr=scansOf(cid);let c=ZS[cid];if(!c||c.arr!==arr||c.len>arr.length||c.ver!==evVer)c=ZS[cid]={arr,len:0,ver:evVer,q:{},has:{},tot:0};
+  for(let i=c.len;i<arr.length;i++){const e=arr[i];c.has[e.z]=true;if(!e.void){c.q[e.z]=(c.q[e.z]||0)+e.q;c.tot+=e.q}}c.len=arr.length;return c}
+function countQty(c){const arr=SC[c.id];if(arr&&arr.length)return zoneSums(c.id).tot;return c.rq||0}
 function renderSay(){
   V.dataset.v='say';const c=cnt();
   if(!c){
@@ -720,15 +735,15 @@ function renderSay(){
     <div class="sumline" style="margin-top:0"><div><b>${esc(c.name)}</b><div class="muted small">${zs.length?`${done}/${zs.length} bölge bitti · ${nf(countQty(c))} adet`:'Henüz bölge yok'}</div></div></div>
     ${zs.length?`<div class="prog" style="margin:-.5rem .1rem .9rem"><i style="width:${Math.round(done/zs.length*100)}%"></i></div>`:''}
     ${c.closed?'<div class="note warn">Bu sayım kapatıldı. Sonuçlar Rapor sekmesinde.</div>':mine?
-      `<button class="cta cont" data-act="cont">▶ ${esc(mine.name)} bölgesine devam et<small>${nf(sum(zoneAgg(mine.id)))} adet okundu</small></button>`:
+      `<button class="cta cont" data-act="cont">▶ ${esc(mine.name)} bölgesine devam et<small>${nf(zoneSums(c.id).q[mine.id]||0)} adet okundu</small></button>`:
       `<button class="cta" data-act="startNext">▶ Saymaya başla<small>${esc(nz)} bölgesi</small></button><button class="linkbtn" data-act="startNamed">Bölgeye isim vererek başla</button>`}
     ${zs.length?`<div class="sec">Bölgeler</div><div class="list">${zs.map(zoneRow).join('')}</div>`:''}`;
   pullCount(c.id);
 }
-function zoneRow(z){const u=me(),q=sum(zoneAgg(z.id));let cl='',sub='Boş';
+function zoneRow(z){const u=me(),S=zoneSums(z.count_id),q=S.q[z.id]||0;let cl='',sub='Boş';
   if(z.done){cl='done';sub='Bitti'+(z.done_by?' · '+esc(z.done_by):'')+(z.note?' · '+esc(z.note):'')}
   else if(z.holder===u.username){cl='me';sub='Sizde, devam ediyor'}else if(z.holder){cl='other';sub=`${esc(z.holder)} sayıyor`}
-  else if(scansOf(z.count_id).some(e=>e.z===z.id)){cl='paused';sub='Yarım kaldı'}
+  else if(S.has[z.id]){cl='paused';sub='Yarım kaldı'}
   return`<button class="li" data-act="openZone" data-z="${z.id}"><span class="dotc ${cl}"></span><span class="grow"><b>${esc(z.name)}</b><small>${sub}</small></span><span class="qty">${nf(q)}</span><span class="chev">›</span></button>`}
 ACT.backCounts=()=>{DB.ui.count=null;DB.ui.zone=null;save();render();refreshCounts().then(()=>{if(!cnt()&&DB.ui.tab==='say'&&!inScan())renderSay()})};
 ACT.pickCount=b=>{DB.ui.count=b.dataset.c;DB.ui.zone=null;save();render();pullCount(b.dataset.c,true).then(()=>{if(DB.ui.tab==='say'&&!inScan())renderSay()})};
@@ -762,9 +777,9 @@ function enterZone(z){z.holder=me().username;touchZone(z);DB.ui.zone=z.id;mode='
 
 /* ================= SAYIM: okuma ekranı ================= */
 let evVer=0,aggC={key:''};
-function zoneCache(zid){const z=Zn(zid),arr=scansOf(z.count_id),key=z.count_id+'|'+zid;
-  if(aggC.key!==key||aggC.ver!==evVer||aggC.idx>arr.length||aggC.arr!==arr)aggC={key,ver:evVer,idx:0,arr,m:{},tot:0,np:0};
-  const m=aggC.m;for(let i=aggC.idx;i<arr.length;i++){const e=arr[i];if(e.z!==zid||e.void)continue;const a=m[e.bc]||0,b=a+e.q;m[e.bc]=b;aggC.tot+=e.q;aggC.np+=(b!==0)-(a!==0)}
+function zoneCache(zid){const z=Zn(zid),arr=scansOf(z.count_id),key=z.count_id+'|'+zid+'|'+(me()?.id);
+  if(aggC.key!==key||aggC.ver!==evVer||aggC.idx>arr.length||aggC.arr!==arr)aggC={key,ver:evVer,idx:0,arr,m:{},mm:{},tot:0,np:0,nk:0};
+  const m=aggC.m,mm=aggC.mm,uid=me()?.id;for(let i=aggC.idx;i<arr.length;i++){const e=arr[i];if(e.z!==zid||e.void)continue;if(!(e.bc in m))aggC.nk++;const a=m[e.bc]||0,b=a+e.q;m[e.bc]=b;aggC.tot+=e.q;aggC.np+=(b!==0)-(a!==0);if(e.uid===uid)mm[e.bc]=(mm[e.bc]||0)+e.q}
   aggC.idx=arr.length;return aggC}
 function recentLines(zid,m,n){const z=Zn(zid),arr=scansOf(z.count_id),seen=new Set(),out=[];
   for(let i=arr.length-1;i>=0&&out.length<n;i--){const e=arr[i];if(e.z!==zid||seen.has(e.bc))continue;seen.add(e.bc);if(e.bc in m)out.push(e.bc)}return out}
@@ -793,7 +808,7 @@ function deltaText(e){if(e.expr)return`${prettyExpr(e.expr)} = ${sgn(e.q)}`;if(e
 // son 15 dakikada bu bölgede okuma yapan diğer kişiler
 function othersIn(z){const arr=scansOf(z.count_id),u=me().id,lim=Date.now()-15*60000,set=new Set();
   for(let i=arr.length-1;i>=0;i--){const e=arr[i];if(e.t<lim)break;if(e.z===z.id&&e.uid!==u&&e.un)set.add(e.un)}return[...set]}
-function mineOf(zid,bc){const z=Zn(zid),u=me().id;let n=0;for(const e of scansOf(z.count_id))if(e.z===zid&&e.bc===bc&&!e.void&&e.uid===u)n+=e.q;return n}
+function mineOf(zid,bc){return zoneCache(zid).mm[bc]||0}
 function updateScan(){
   const z=Zn(DB.ui.zone);if(!z||!$('#szName'))return;
   $('#szName').textContent=z.name+(/^[A-ZÇĞİÖŞÜ]\d*$/.test(z.name)?' bölgesi':'');{const o=othersIn(z);$('#szSub').textContent=me().username+(o.length?' + '+o.join(', '):'')}
@@ -805,12 +820,12 @@ function updateScan(){
   if(!last){lc.className='last empty';delete lc.dataset.act;lc.innerHTML='<div class="bars">▌▍▌▌▍▌▍▌</div><b style="font-size:1.1rem;color:var(--t)">İlk ürünü okutun</b><div class="small">Her okuma +1 · çok adet: önce sayıyı yazıp okutun ya da “× Adet”</div>'}
   else{const e=last.e,nm=pname(e.bc),q=m[e.bc]||0;lc.className='last '+(e.q<0?'minus':nm?'ok':'unk');lc.dataset.act='lastCard';
     lc.innerHTML=`<div class="lname">${nm?esc(nm):'Listede olmayan ürün'}</div><div class="mono">${esc(e.bc)}${(()=>{const mn=mineOf(z.id,e.bc);return mn!==q?` · sizin ${nf(mn)}`:""})()}</div><div class="lq">${nf(q)}</div><div class="ld">${esc(deltaText(e))} · ${(()=>{const mn=mineOf(z.id,e.bc);return mn!==q?`sizin ${nf(mn)} · bölgede toplam`:'bu bölgede toplam'})()} · <u>düzelt</u></div>`}
-  const nAll=Object.keys(m).length,lines=recentLines(z.id,m,60);
+  const nAll=C.nk,lines=recentLines(z.id,m,30);
   $('#lineHead').innerHTML=`<b>${nf(C.tot)} adet</b> · ${nf(C.np)} ürün`;
-  $('#lineList').innerHTML=lines.map(bc=>`<button class="line ${known(bc)?'':'unk'} ${m[bc]===0?'zero':''} ${last&&last.e.bc===bc?'hl':''}" data-act="line" data-bc="${esc(bc)}"><span class="ln"><b>${esc(pname(bc)||'Listede olmayan ürün')}</b><small>${esc(bc)}</small></span><span class="lq2">${nf(m[bc])}</span></button>`).join('')+(nAll>60?`<div class="muted small center" style="padding:.8rem">+${nf(nAll-60)} ürün daha · tamamı Rapor'da</div>`:'')||'<div class="muted small center" style="padding:1.2rem">Okunan ürünler burada görünür</div>'}
+  const LL=$('#lineList'),lh=lines.map(bc=>`<button class="line ${known(bc)?'':'unk'} ${m[bc]===0?'zero':''} ${last&&last.e.bc===bc?'hl':''}" data-act="line" data-bc="${esc(bc)}"><span class="ln"><b>${esc(pname(bc)||'Listede olmayan ürün')}</b><small>${esc(bc)}</small></span><span class="lq2">${nf(m[bc])}</span></button>`).join('')+(nAll>30?`<div class="muted small center" style="padding:.8rem">+${nf(nAll-30)} ürün daha · tamamı Rapor'da</div>`:'')||'<div class="muted small center" style="padding:1.2rem">Okunan ürünler burada görünür</div>';if(LL.__h!==lh){LL.__h=lh;LL.innerHTML=lh}}
 let flashT=null,flashOn=false;
 function fieldFlash(kind,text){const bf=$('#pill'),si=$('#scanInput');if(!bf||!si)return;
-  bf.classList.remove('fl-ok','fl-unk','fl-err','fl-dup');void bf.offsetWidth;bf.classList.add('fl-'+kind);
+  bf.classList.remove('fl-ok','fl-unk','fl-err','fl-dup');requestAnimationFrame(()=>bf.classList.add('fl-'+kind));
   si.placeholder=({ok:'✓ ',unk:'! ',err:'✕ ',dup:'↻ '}[kind])+text;flashOn=true;clearTimeout(flashT);
   flashT=setTimeout(()=>{flashOn=false;bf.classList.remove('fl-ok','fl-unk','fl-err','fl-dup');si.placeholder=pendQ?'Şimdi ürünü okutun':'Barkod okutun'},kind==='err'?4000:2500)}
 function splitGtins(s){const L=[13,8,14,12],memo={};const go=i=>{if(i===s.length)return[];if(i in memo)return memo[i];
@@ -951,12 +966,13 @@ ACT.refreshRep=async()=>{const c=cnt();if(!c)return;await syncNow();await pullCo
 ACT.ktab=b=>{DB.ui.ktab=b.dataset.k;save();renderKay()};
 function kUrun(c,T,keys){
   $('#kbody').innerHTML=`<input id="ksearch" placeholder="Ürün veya barkod ara" autocomplete="off" style="margin-bottom:.6rem"><div class="list" id="ktable"></div>`;
-  const draw=()=>{const w=up($('#ksearch').value).split(/\s+/).filter(Boolean);const rows=keys.filter(b=>{const t=up(pname(b)+' '+b);return w.every(x=>t.includes(x))}).sort((a,b)=>T[b]-T[a]);
-    $('#ktable').innerHTML=rows.slice(0,300).map(b=>`<div class="li"><span class="grow"><b class="${known(b)?'':'wrn'}">${esc(pname(b)||'Listede olmayan ürün')}</b><small class="mono">${esc(b)}</small></span><span class="qty">${nf(T[b])}</span></div>`).join('')+(rows.length>300?`<div class="li muted small">+${rows.length-300} ürün daha (Excel'de tamamı var)</div>`:'')||'<div class="li muted">Kayıt yok</div>'};
+  const S=keys.slice().sort((a,b)=>T[b]-T[a]).map(b=>[b,null]);
+  const draw=()=>{const w=up($('#ksearch').value).split(/\s+/).filter(Boolean);const rows=[];for(const r of S){if(w.length){if(r[1]===null)r[1]=up(pname(r[0])+' '+r[0]);if(!w.every(x=>r[1].includes(x)))continue}rows.push(r[0])}
+    $('#ktable').innerHTML=rows.slice(0,150).map(b=>`<div class="li"><span class="grow"><b class="${known(b)?'':'wrn'}">${esc(pname(b)||'Listede olmayan ürün')}</b><small class="mono">${esc(b)}</small></span><span class="qty">${nf(T[b])}</span></div>`).join('')+(rows.length>150?`<div class="li muted small">+${rows.length-150} ürün daha (Excel'de tamamı var)</div>`:'')||'<div class="li muted">Kayıt yok</div>'};
   $('#ksearch').addEventListener('input',draw);draw()}
-function kBolge(c){const arr=scansOf(c.id);
-  $('#kbody').innerHTML=`<div class="list">${zonesOf(c.id).map(z=>{const us=[...new Set(arr.filter(e=>e.z===z.id).map(e=>e.un))];
-    return`<div class="li"><span class="dotc ${z.done?'done':z.holder?'me':''}"></span><span class="grow"><b>${esc(z.name)}</b><small>${esc(us.join(', ')||'—')}${z.done?' · bitti':z.holder?' · '+esc(z.holder)+' sayıyor':''}${z.note?' · '+esc(z.note):''}</small></span><span class="qty">${nf(sum(zoneAgg(z.id)))}</span></div>`}).join('')||'<div class="li muted">Bölge yok</div>'}</div>`}
+function kBolge(c){const arr=scansOf(c.id),UZ={},S=zoneSums(c.id);for(const e of arr)(UZ[e.z]||(UZ[e.z]=new Set())).add(e.un);
+  $('#kbody').innerHTML=`<div class="list">${zonesOf(c.id).map(z=>{const us=[...(UZ[z.id]||[])];
+    return`<div class="li"><span class="dotc ${z.done?'done':z.holder?'me':''}"></span><span class="grow"><b>${esc(z.name)}</b><small>${esc(us.join(', ')||'—')}${z.done?' · bitti':z.holder?' · '+esc(z.holder)+' sayıyor':''}${z.note?' · '+esc(z.note):''}</small></span><span class="qty">${nf(S.q[z.id]||0)}</span></div>`}).join('')||'<div class="li muted">Bölge yok</div>'}</div>`}
 function kKisi(c){const by={};for(const e of scansOf(c.id)){if(e.void||!DB.zones[e.z])continue;const k=e.un||'?';by[k]=by[k]||{q:0,n:0};by[k].q+=e.q;if(e.k==='s'||e.k==='m')by[k].n++}
   $('#kbody').innerHTML=`<div class="list">${Object.entries(by).sort((a,b)=>b[1].q-a[1].q).map(([k,v])=>`<div class="li"><span class="avatar" style="width:2rem;height:2rem;font-size:.85rem">${ini(k)}</span><span class="grow"><b>${esc(k)}</b><small>${nf(v.n)} okuma</small></span><span class="qty">${nf(v.q)}</span></div>`).join('')||'<div class="li muted">Kayıt yok</div>'}</div>`}
 function tables(c){const zn=id=>DB.zones[id]?.name||'',arr=scansOf(c.id).filter(e=>DB.zones[e.z]),live=arr.filter(e=>!e.void);
@@ -1145,5 +1161,23 @@ async function start(){await loadAll();render();
     if(online())rpc('sy_me',{p_token:DB.session.token}).then(u=>{if(u&&DB.session){DB.session.user=u;save();render()}}).catch(e=>{if(e.code==='OTURUM')sessionExpired()})}
   if(storeMode!=='idb')toast('Bu cihazda kalıcı veritabanı açılamadı','err')}
 start();
+
+/* --- yeni sürüm kontrolü: sayfa açık kalsa da güncellemeyi alır, okuma ekranında sorar --- */
+let updReady=false,updTag=null;
+async function checkUpdate(full){const my=(window.SAYIM_CFG||{}).build;if(!my||updReady||!navigator.onLine)return;
+  try{const u=location.pathname+'?sv='+Date.now();
+    if(!full&&updTag){const h=await fetch(u,{method:'HEAD',cache:'no-store'});const tg=h.headers.get('etag')||h.headers.get('last-modified');if(!tg||tg===updTag)return}
+    const r=await fetch(u,{cache:'no-store'});if(!r.ok)return;updTag=r.headers.get('etag')||r.headers.get('last-modified');
+    const m=(await r.text()).match(/build:'(\d{14})'/);if(m&&m[1]>my){updReady=true;applyUpdate()}}catch(e){}}
+function applyUpdate(){if(!updReady)return;
+  const ae=document.activeElement,typing=ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&ae.id!=='scanInput';
+  if(!inScan()&&!sheetOpen()&&!typing){flushPuts();save(true);location.reload();return}
+  if(!document.getElementById('updbar')){const d=document.createElement('div');d.id='updbar';
+    d.innerHTML='<span>Yeni sürüm hazır</span><button type="button">Şimdi yenile</button>';
+    d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:60;display:flex;gap:.6rem;align-items:center;justify-content:center;padding:.45rem .6rem;background:#0b5;color:#fff;font-weight:600;font-size:.95rem';
+    const bt=d.querySelector('button');bt.style.cssText='background:#fff;color:#063;border:0;border-radius:8px;padding:.35rem .8rem;font-weight:700';
+    bt.addEventListener('pointerdown',e=>e.preventDefault());bt.addEventListener('click',()=>{flushPuts();save(true);location.reload()});document.body.appendChild(d)}}
+setTimeout(()=>checkUpdate(true),8000);setInterval(()=>{if(updReady)applyUpdate();else checkUpdate(false)},120000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(updReady)applyUpdate();else checkUpdate(false)}});
 
 </script>
